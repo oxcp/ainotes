@@ -144,6 +144,31 @@ test("the newest language selection wins when earlier downloads finish late", as
   await expect(page.locator("#language")).toHaveValue("pt");
 });
 
+test("service identity and metrics share a compact desktop row and wrap on mobile", async ({ page }) => {
+  await mockSources(page);
+  await page.goto("/");
+  await expect(page.locator("#total-count")).toHaveText("2");
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const identity = await page.locator(".checklist-identity").boundingBox();
+    const metrics = await page.locator(".metrics").boundingBox();
+    const actions = await page.locator(".source-actions").boundingBox();
+    expect(Math.max(identity.y, metrics.y, actions.y)).toBeLessThan(
+      Math.min(identity.y + identity.height, metrics.y + metrics.height, actions.y + actions.height),
+    );
+    expect((await page.locator(".overview").boundingBox()).height).toBeLessThan(140);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#language").selectOption("zh-Hans");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  for (const selector of [".checklist-identity", ".metrics", ".source-actions"]) {
+    const box = await page.locator(selector).boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("renders JSON as text, handles unavailable storage and stays usable on mobile", async ({ page }) => {
   await mockSources(page);
   await page.addInitScript(() => {

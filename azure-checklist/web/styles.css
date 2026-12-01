@@ -42,8 +42,9 @@ label { display: block; font-size: 11px; font-weight: 600; color: #526963; margi
 .service-control { min-width: 0; width: 285px; }
 .service-control select { width: 100%; }
 .overview { border: 1px solid #dce5e0; border-radius: 10px; background: white; box-shadow: 0 2px 6px #173a2910; overflow: hidden; }
-.overview-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.overview-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding: 14px 22px; }
 .checklist-identity, .source-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.checklist-identity { flex: 0 1 320px; min-width: 0; overflow-wrap: anywhere; }
 .checklist-identity h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .product-tag { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #c0d8cc; padding: 4px 7px; border-radius: 5px; color: #25644c; background: #eff7f0; font-size: 11px; font-weight: 700; }
 .release-tag { border-radius: 20px; font-size: 10px; padding: 2px 7px; background: #e9f4ed; color: #276241; font-weight: 650; }
@@ -51,11 +52,11 @@ label { display: block; font-size: 11px; font-weight: 600; color: #526963; margi
 .source-actions a { text-decoration: none; }
 .button { font-size: 12px; font-weight: 600; color: #285a49; }
 .secondary:hover { background: #eff6f2; border-color: #9abfae; }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); padding: 23px 0; }
-.metric { padding: 0 24px; position: relative; border-right: 1px solid var(--line); }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 360px; min-width: 0; }
+.metric { padding: 0 14px; position: relative; border-right: 1px solid var(--line); }
 .metric:last-child { border-right: none; }
 .metric > span:first-child { color: var(--muted); font-size: 12px; }
-.metric strong { display: block; margin-top: 5px; font-size: 31px; letter-spacing: -.8px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric strong { display: block; margin-top: 2px; font-size: 22px; letter-spacing: -.5px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
 .metric:first-child strong { color: #146854; }
 .metric-accent { width: 4px; background: #4aa785; border-radius: 0 3px 3px 0; position: absolute; top: 0; bottom: 0; left: 0; }
 .progress-section { display: flex; align-items: center; gap: 15px; padding: 13px 22px; background: #fafcfb; border-top: 1px solid var(--line); }
@@ -128,11 +129,11 @@ pre { overflow: auto; white-space: pre-wrap; background: #f1f6f2; color: #345641
   .selection-controls { flex-direction: column; align-items: stretch; width: 100%; }
   .service-control { width: 100%; }
   .overview-heading { padding: 15px; }
+  .checklist-identity { flex-basis: 100%; }
   .source-actions { width: 100%; justify-content: space-between; gap: 10px; }
-  .metrics { grid-template-columns: 1fr 1fr; gap: 20px 0; }
+  .metrics { flex-basis: 100%; grid-template-columns: 1fr 1fr; gap: 12px 0; }
   .metric { padding: 0 17px; }
   .metric:nth-child(2) { border-right: none; }
-  .metric strong { font-size: 28px; }
   .progress-section { padding: 12px 15px; gap: 9px; }
   .filters { padding: 15px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-toolbar { padding: 0 15px 8px; }
