@@ -1,6 +1,6 @@
 # Azure Checklist Usage Guide
 
-English | [简体中文](README.zh-CN.md)
+> 🌐 语言 / Language: **English** | [中文](README.zh-CN.md)
 
 The web version is in `web`. It automatically discovers Azure services and
 architecture topics in the upstream repository, downloads JSON by service and
@@ -8,6 +8,21 @@ language, and displays and filters checklists. It supports local conversion from
 Traditional to Simplified Chinese and stores review statuses and comments in the
 browser by service and GUID, without depending on Excel.
 For startup and usage instructions, see the [web guide (Chinese)](web/README.zh-CN.md).
+
+## Using the Online Version
+
+Open the [Azure Checklist online tool](https://oxcp.github.io/ainotes/azure-checklist/web/index.html)
+in your browser. No repository clone, Node.js, or Excel installation is required.
+
+1. Choose the Azure service or architecture topic and checklist language to review. The default service is AKS, and the language follows your browser settings.
+2. Browse or filter best-practice checklist items, set review statuses, and add comments.
+3. Statuses and comments stay in the current browser. They are not uploaded to GitHub or synchronized across browsers or devices; clearing site data removes them. The online site and locally served pages do not share review records.
+
+The online version still requires access to the GitHub data sources. If the
+directory API fails, it uses the browser cache first, then the bundled directory
+snapshot if no valid cache is available. Actual checklist items still download
+live from upstream. To generate an Excel file for local use, follow the
+PowerShell instructions below.
 
 ## Running the Web Version Locally
 

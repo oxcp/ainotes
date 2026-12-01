@@ -1,11 +1,24 @@
 # Azure Checklist 使用说明
 
-[English](README.md) | 简体中文
+> 🌐 语言 / Language: [English](README.md) | **中文**
 
 网页版位于 `web`：自动发现原仓库中的 Azure 服务及架构专题，按服务和语言
 下载 JSON，展示、筛选清单；支持将繁体中文内容本地转换为简体中文，
 并在浏览器中按服务及 GUID 保留评审状态和备注，不依赖 Excel。
 启动及使用说明见 [网页版说明](web/README.zh-CN.md)。
+
+## 在线使用
+
+直接在浏览器打开 [Azure Checklist 在线工具](https://oxcp.github.io/ainotes/azure-checklist/web/index.html)，
+无需克隆仓库或安装 Node.js、Excel。
+
+1. 选择要评审的 Azure 服务或架构专题及清单语言；默认服务为 AKS，语言跟随浏览器设置。
+2. 浏览或筛选最佳实践检查项，逐项设置评审状态并填写备注。
+3. 状态和备注仅保存在当前浏览器，不会上传至 GitHub，也不会跨浏览器或设备同步；清理站点数据会删除记录。在线站点与本地运行页面的记录互不共享。
+
+在线版仍需能够访问 GitHub 数据源。目录 API 失败时，优先使用浏览器缓存，
+没有有效缓存再使用站点附带的目录快照；具体检查条目仍从上游实时下载。
+如需生成可本地使用的 Excel 文件，请使用下方的 PowerShell 方式。
 
 ## 网页本地使用
 

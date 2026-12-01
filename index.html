@@ -44,6 +44,8 @@
             border-top: 1px solid var(--border);
         }
         ul.category-list li { margin: 0; }
+        .category-list .tool-links { display: flex; flex-wrap: wrap; }
+        .category-list .tool-links > a + a::before { content: none; }
         ul.category-list a {
             display: flex; align-items: center; gap: .65rem;
             text-decoration: none; color: var(--ink);
@@ -79,7 +81,8 @@
         <header class="hero">
             <p>Hands-on labs, tools, technical deep-dives, and prototypes（由 <strong>Kylercai</strong> 维护）</p>
             <nav class="language-switch" aria-label="Language">
-                <span lang="en" aria-current="page">English</span> |
+                <span>🌐 语言 / Language:</span>
+                <strong lang="en" aria-current="page">English</strong> |
                 <a href="index_CN.html" lang="zh-CN" hreflang="zh-CN" rel="alternate">中文</a> |
                 <a href="https://github.com/oxcp/ainotes">GitHub Repository</a>
             </nav>
@@ -103,7 +106,10 @@
         <section class="category tools">
             <h2>Tools</h2>
             <ul class="category-list">
-                <li><a href="https://oxcp.github.io/ainotes/azure-checklist/web/index.html">Azure Checklist for Best Practice</a></li>
+                <li class="tool-links">
+                    <a href="https://oxcp.github.io/ainotes/azure-checklist/web/index.html">Azure Checklist for Best Practice</a>
+                    <a href="markdown-viewer.html?file=azure-checklist/README.md"><span aria-hidden="true">📖</span> View README</a>
+                </li>
             </ul>
         </section>
 

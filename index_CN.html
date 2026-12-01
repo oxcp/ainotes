@@ -44,6 +44,8 @@
             border-top: 1px solid var(--border);
         }
         ul.category-list li { margin: 0; }
+        .category-list .tool-links { display: flex; flex-wrap: wrap; }
+        .category-list .tool-links > a + a::before { content: none; }
         ul.category-list a {
             display: flex; align-items: center; gap: .65rem;
             text-decoration: none; color: var(--ink);
@@ -79,8 +81,9 @@
         <header class="hero">
             <p>动手实验、工具、技术深度解析与原型项目（由 <strong>Kylercai</strong> 维护）</p>
             <nav class="language-switch" aria-label="语言">
+                <span>🌐 语言 / Language:</span>
                 <a href="index.html" lang="en" hreflang="en" rel="alternate">English</a> |
-                <span lang="zh-CN" aria-current="page">中文</span> |
+                <strong lang="zh-CN" aria-current="page">中文</strong> |
                 <a href="https://github.com/oxcp/ainotes">GitHub 仓库</a>
             </nav>
         </header>
@@ -103,7 +106,10 @@
         <section class="category tools">
             <h2>工具</h2>
             <ul class="category-list">
-                <li><a href="https://oxcp.github.io/ainotes/azure-checklist/web/index.html">Azure 最佳实践检查清单</a></li>
+                <li class="tool-links">
+                    <a href="https://oxcp.github.io/ainotes/azure-checklist/web/index.html">Azure 最佳实践检查清单</a>
+                    <a href="markdown-viewer.html?file=azure-checklist/README.zh-CN.md"><span aria-hidden="true">📖</span> 查看Readme</a>
+                </li>
             </ul>
         </section>
 
