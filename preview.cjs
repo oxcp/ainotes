@@ -7,7 +7,7 @@ const { pipeline } = require('node:stream/promises');
 const excludedDirectories = new Set(['node_modules', 'tests', '__pycache__', 'venv', 'copilot-worktrees']);
 const contentTypes = new Map([
     ['.html', 'text/html'], ['.md', 'text/plain'], ['.js', 'text/javascript'], ['.css', 'text/css'],
-    ['.json', 'application/json'],
+    ['.mjs', 'text/javascript'], ['.json', 'application/json'],
     ['.svg', 'image/svg+xml'], ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
     ['.gif', 'image/gif'], ['.webp', 'image/webp'], ['.ico', 'image/x-icon'],
     ['.mp4', 'video/mp4'], ['.webm', 'video/webm'], ['.ogg', 'video/ogg'], ['.pdf', 'application/pdf'],

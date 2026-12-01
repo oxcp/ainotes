@@ -13,6 +13,19 @@ export const LANGUAGES = Object.freeze([
   { code: "pt", label: "Português" },
 ]);
 
+export function browserLanguage(languages) {
+  for (const language of languages) {
+    const locale = language.toLowerCase();
+    const base = locale.split("-")[0];
+    if (base === "zh") {
+      if (/-hans(?:-|$)/.test(locale)) return "zh-Hans";
+      return /-(hant|tw|hk|mo)(?:-|$)/.test(locale) ? "zh-Hant" : "zh-Hans";
+    }
+    if (LANGUAGES.some(({ code }) => code === base)) return base;
+  }
+  return "en";
+}
+
 export function sourceUrl(language, service = "aks") {
   if (!LANGUAGES.some(({ code }) => code === language)) {
     throw new Error("Unsupported checklist language");

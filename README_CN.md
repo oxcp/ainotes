@@ -2,7 +2,7 @@
 
 > 🌐 语言 / Language: [English](README.md) | **中文**
 
-这是一个聚焦于 Azure AI 基础设施和云原生工作负载的知识库，包含动手实验、部署指南、技术深度解析和模型评测。
+这是一个聚焦于 Azure AI 基础设施和云原生工作负载的知识库，包含动手实验、工具、部署指南、技术深度解析和模型评测。
 
 本仓库将可运行的脚本、基础设施模板与详细文档结合在一起，内容涵盖 AI 智能体托管、分布式推理与微调、AKS 网络与可观测性，以及基础模型能力对比。
 
@@ -29,6 +29,12 @@
 | [AKS 上的 Istio 监控](istio-on-aks/monitoring/README.md) | 面向 AKS Istio 插件的综合可观测性指南，包括指标、访问日志、链路追踪和相关工具。 |
 | [在 Azure 上部署 E2B Embed](e2b-on-azure/Embed/quick-install.md) | 将 E2B Embed 部署到单实例 Azure VM Scale Set 的安装指南。可通过指南内的链接查看使用现有 VNet 或 Storage Private Link 的高级配置。 |
 
+### 工具
+
+| 工具 | 说明 |
+|---|---|
+| [Azure Checklist](azure-checklist/README.zh-CN.md) | 面向 Azure 服务架构设计、服务配置和运行维护的最佳实践参考列表，数据来自 Azure 维护的 [Azure/review-checklists](https://github.com/Azure/review-checklists/) 仓库。[网页工具](azure-checklist/web/index.html)从数据源获取并展示清单，支持筛选及在本地保存评审状态和备注；同时提供本地 PowerShell 脚本，根据清单数据和 Excel 模板生成新的 `.xlsm` 表格文件，供本地阅读和使用。 |
+
 ### 技术笔记与评测
 
 | 主题 | 说明 |
@@ -53,6 +59,7 @@ anyscale-on-aks/                 Anyscale Operator、Ray 服务与训练示例
 anyscale-on-azure/               Anyscale on Azure 介绍、Operator 身份配置与权限检查脚本
 azmon-export-to-prometheus/      Azure Monitor 指标导出指南与清单
 azure-ai-infrastructure-workshop/ 多路线 Azure AI 基础设施实验
+azure-checklist/                Azure 最佳实践清单网页工具与本地 Excel 生成脚本
 cni-on-aks/                      AKS CNI 管理与 Cilium 安装指南
 codegen-compare-across-models/   代码生成对比与相关资料
 e2b-on-azure/Embed/              E2B Embed 部署指南与内置 Azure runtime

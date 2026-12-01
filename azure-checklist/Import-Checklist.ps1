@@ -2,6 +2,9 @@
 <#
 .SYNOPSIS
 Imports a local JSON checklist into a new copy of review_checklist.xlsm.
+.PARAMETER TemplatePath
+Path to an existing .xlsm template. Defaults to review_checklist.xlsm
+in the directory containing Import-Checklist.ps1.
 .EXAMPLE
 pwsh -File .\Import-Checklist.ps1 -JsonPath .\checklist.json -OutputPath .\imported.xlsm
 #>
@@ -13,7 +16,7 @@ param(
     [Parameter(Mandatory)]
     [string] $OutputPath,
 
-    [string] $TemplatePath = (Join-Path $PSScriptRoot '..\review_checklist.xlsm')
+    [string] $TemplatePath = (Join-Path $PSScriptRoot 'review_checklist.xlsm')
 )
 
 Set-StrictMode -Version Latest

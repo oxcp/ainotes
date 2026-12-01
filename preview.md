@@ -84,6 +84,7 @@ If a container named `ainotes-preview` already exists, start it with `docker sta
 
 ## Using the Preview Page
 
+- HTML applications using ES modules (`.mjs`) are supported, including local imports from `vendor`. Selecting an `.mjs` file opens its source in the code reader. Restart the preview service after updating its server code. Applications that fetch external data still require access to those external services.
 - Select a Markdown file in the directory tree on the left to display its contents on the right.
 - Shell scripts, PowerShell, JSON, Bicep, YAML, Terraform, JavaScript, CSS, Dockerfile (including `.dockerfile` files), Python (`.py`), XML (`.xml`), and plain text (`.txt`) open in the [code reader](./code-viewer.html). Images, videos, PDFs, and other supported media open directly. Unsupported file types are listed as **not previewable**, and their contents are not served.
 - Use the search box to filter by directory or filename.

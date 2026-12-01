@@ -37,7 +37,7 @@ async function mockSources(page) {
   });
 }
 
-test("defaults to AKS and English even in a Chinese browser and after reloading", async ({ browser }) => {
+test("defaults to AKS and the browser language on initial load and reload", async ({ browser }) => {
   const context = await browser.newContext({ locale: "zh-CN" });
   try {
     const page = await context.newPage();
@@ -45,19 +45,35 @@ test("defaults to AKS and English even in a Chinese browser and after reloading"
     await page.goto("/");
     await expect(page.locator("#checklist-body tr")).toHaveCount(2);
     await expect(page.locator("#service")).toHaveValue("aks");
-    await expect(page.locator("#language")).toHaveValue("en");
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await page.locator("#language").selectOption("zh-Hans");
+    await expect(page.locator("#language")).toHaveValue("zh-Hans");
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+    await page.locator("#language").selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.reload();
     await expect(page.locator("#checklist-body tr")).toHaveCount(2);
     await expect(page.locator("#service")).toHaveValue("aks");
-    await expect(page.locator("#language")).toHaveValue("en");
-    await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+    await expect(page.locator("#language")).toHaveValue("zh-Hans");
+    await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.zh-Hant\.json$/);
   } finally {
     await context.close();
   }
 });
+
+for (const [locale, language] of [["zh-TW", "zh-Hant"], ["pt-BR", "pt"], ["fr-FR", "en"]]) {
+  test(`browser locale ${locale} selects ${language}`, async ({ browser }) => {
+    const context = await browser.newContext({ locale });
+    try {
+      const page = await context.newPage();
+      await mockSources(page);
+      await page.goto("/");
+      await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+      await expect(page.locator("#language")).toHaveValue(language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 test("loads JSON, filters recommendations, shows details and keeps reviews across language/reload", async ({ page }) => {
   const errors = [];

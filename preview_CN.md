@@ -84,6 +84,7 @@ docker start ainotes-preview
 
 ## 页面使用说明
 
+- 支持使用 ES 模块（`.mjs`）的 HTML 应用，包括从 `vendor` 导入本地模块。单独选择 `.mjs` 文件时，在代码阅读器中显示源码。更新预览服务代码后需要重启服务；应用获取外部数据仍需能够访问相应外部服务。
 - 在左侧目录树选择 Markdown 文件，右侧显示文档内容。
 - Shell 脚本、PowerShell、JSON、Bicep、YAML、Terraform、JavaScript、CSS、Dockerfile（包括 `.dockerfile` 文件）、Python（`.py`）、XML（`.xml`）和纯文本（`.txt`）使用[代码阅读器](./code-viewer.html)显示。图片、视频、PDF 等已支持的媒体类型直接打开。不支持的文件类型标注 **not previewable（不可预览）**，不提供其内容访问。
 - 使用搜索框按目录或文件名筛选。

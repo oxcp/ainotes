@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  LANGUAGES, sourceUrl, entries, normalizeChecklist, reviewFor, filterItems, safeLink,
+  LANGUAGES, browserLanguage, sourceUrl, entries, normalizeChecklist, reviewFor, filterItems, safeLink,
 } from "../model.mjs";
 import { translate } from "../i18n.mjs";
 import { discoverServices, supportsLanguage } from "../catalog.mjs";
@@ -19,6 +19,19 @@ const sample = () => ({
     graph_success: "resources | count", ammp: true, security: 1.5, cost: "2", ha: false,
     link: "javascript:alert(1)", training: "https://learn.microsoft.com/",
   }],
+});
+
+test("browser preferences select supported languages and distinguish Chinese scripts", () => {
+  for (const [preferences, expected] of [
+    [["zh-CN"], "zh-Hans"], [["zh-SG"], "zh-Hans"], [["zh"], "zh-Hans"],
+    [["zh-TW"], "zh-Hant"], [["zh-HK"], "zh-Hant"], [["zh-MO"], "zh-Hant"],
+    [["zh-Hant-CN"], "zh-Hant"], [["zh-Hans-HK"], "zh-Hans"],
+    [["JA-jp", "en-US"], "ja"], [["ko-KR"], "ko"], [["es-MX"], "es"], [["pt-BR"], "pt"],
+    [["de-DE", "pt-PT", "en"], "pt"], [["en-GB", "zh-CN"], "en"],
+    [["fr-FR"], "en"], [[], "en"],
+  ]) {
+    assert.equal(browserLanguage(preferences), expected, preferences.join(", "));
+  }
 });
 
 test("service URLs preserve case and Simplified Chinese uses Traditional Chinese upstream", () => {

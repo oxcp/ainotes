@@ -1,12 +1,13 @@
-import { LANGUAGES, sourceUrl, normalizeChecklist, reviewFor, filterItems, safeLink } from "./model.mjs";
+import { LANGUAGES, browserLanguage, sourceUrl, normalizeChecklist, reviewFor, filterItems, safeLink } from "./model.mjs";
 import { translate } from "./i18n.mjs";
 import { CATALOG_URL, discoverServices, supportsLanguage } from "./catalog.mjs";
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = "aks-checklist.reviews.v1";
+const initialLanguage = browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
 const state = {
-  checklist: null, reviews: new Map(), transient: new Map(), language: "en",
-  controller: null, requestId: 0, requestedLanguage: "en", storageFailed: false,
+  checklist: null, reviews: new Map(), transient: new Map(), language: initialLanguage,
+  controller: null, requestId: 0, requestedLanguage: initialLanguage, storageFailed: false,
   services: [], service: "aks", requestedService: "aks", retryCatalog: false,
   loadedService: null,
 };

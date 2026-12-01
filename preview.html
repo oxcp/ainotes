@@ -113,7 +113,7 @@
         function viewerUrl(path) {
             const markdown = /\.md$/i.test(path);
             const code = /(^|\/)dockerfile$/i.test(path) ||
-                /\.(sh|ps1|json|bicep|yaml|yml|tf|js|css|dockerfile|py|xml|txt)$/i.test(path);
+                /\.(sh|ps1|json|bicep|yaml|yml|tf|js|mjs|css|dockerfile|py|xml|txt)$/i.test(path);
             if (!markdown && !code) {
                 return new URL(`/${path.split('/').map(encodeURIComponent).join('/')}`, location.href).href;
             }

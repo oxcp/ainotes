@@ -2,7 +2,7 @@
 
 > 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
-A collection of hands-on workshops, deployment guides, technical deep dives, and model evaluations focused on AI infrastructure and cloud-native workloads on Azure.
+A collection of hands-on workshops, tools, deployment guides, technical deep dives, and model evaluations focused on AI infrastructure and cloud-native workloads on Azure.
 
 The repository combines runnable scripts and infrastructure templates with detailed documentation. Topics include hosting AI agents, distributed inference and fine-tuning, AKS networking and observability, and comparisons of foundation-model capabilities.
 
@@ -29,6 +29,12 @@ After cloning the repository, you can browse its contents locally with a display
 | [Istio Monitoring on AKS](istio-on-aks/monitoring/README.md) | A consolidated observability guide for the AKS Istio add-on, including metrics, access logs, tracing, and supporting tools. |
 | [E2B Embed on Azure](e2b-on-azure/Embed/quick-install.md) | Install guides to deploy a single Azure VM Scale Set instance. Links within the guide lead to advanced configurations for an existing VNet or Storage Private Link. |
 
+### Tools
+
+| Tool | Description |
+|---|---|
+| [Azure Checklist](azure-checklist/README.md) | Best-practice reference checklists for Azure service architecture design, configuration, and operations and maintenance, using data from the Azure-maintained [Azure/review-checklists](https://github.com/Azure/review-checklists/) repository. The [web tool](azure-checklist/web/index.html) fetches and displays the source data, with filtering and locally saved review statuses and comments. A local PowerShell script combines checklist data with an Excel template to generate a new `.xlsm` workbook for local review and use. |
+
 ### Technical Notes and Evaluations
 
 | Area | Description |
@@ -53,6 +59,7 @@ anyscale-on-aks/                 Anyscale Operator, Ray serving, and training ex
 anyscale-on-azure/               Anyscale on Azure introduction, operator identity setup, and permission-check script
 azmon-export-to-prometheus/      Azure Monitor metrics exporter guide and manifests
 azure-ai-infrastructure-workshop/ Multi-track Azure AI infrastructure labs
+azure-checklist/                Azure best-practice checklist web tool and local Excel generation script
 cni-on-aks/                      AKS CNI management and Cilium installation guide
 codegen-compare-across-models/   Code-generation comparisons and source material
 e2b-on-azure/Embed/              E2B Embed deployment guides and vendored Azure runtime

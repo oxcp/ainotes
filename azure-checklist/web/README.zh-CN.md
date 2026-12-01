@@ -44,7 +44,8 @@ https://raw.githubusercontent.com/Azure/review-checklists/main/checklists/<服�
 另增加简体中文展示选项 `zh-Hans`。缺少文件的语言会标记“未提供”并禁用。
 切换服务时，如果当前语言不可用，优先使用英语，否则使用该服务第一个支持的
 语言，并明确提示，不会静默显示另一服务的内容。
-每次打开或刷新页面，默认服务为 AKS、默认语言为 English，不跟随浏览器语言。
+每次打开或刷新页面，默认服务为 AKS；按浏览器语言偏好顺序选择第一个支持的语言，
+区分简体和繁体中文，没有支持的语言时回退到英语。仍可通过下拉列表手动切换。
 若上游删除 AKS，则选择目录中的第一个可用服务。
 下载需要能够访问 `api.github.com` 和 `raw.githubusercontent.com`；
 GitHub API 未认证请求可能限流（HTTP 403 / 429），页面会提示并提供重试。
