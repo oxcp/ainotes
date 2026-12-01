@@ -2,3 +2,4 @@ generated/
 __pycache__/
 *.kubeconfig
 instruction.md
+.checklist-import-*.*
