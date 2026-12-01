@@ -20,13 +20,6 @@ node .\web\server.mjs
 ```
 
 Keep the terminal running and open **http://127.0.0.1:4173** in your browser.
-The default service is **AKS**. On each page load or refresh, the language follows
-the browser's language preferences, distinguishing Simplified and Traditional
-Chinese and falling back to English if none is supported. Use the dropdowns to
-change the service or language. Downloading the catalog and checklists requires access
-to `api.github.com` and `raw.githubusercontent.com`.
-Statuses and comments stay in the current browser and are not uploaded to GitHub.
-Press `Ctrl+C` in the terminal to stop the server when finished.
 
 If the port is occupied, run the following in the same PowerShell window:
 
@@ -37,12 +30,38 @@ node .\web\server.mjs
 
 Then open **http://127.0.0.1:4174**.
 
-This is a static website with dynamic browser-side interaction: JSON downloads,
-table rendering, filtering, and language conversion all happen in the browser.
-`server.mjs` only serves static files; it does not process checklist business logic.
-You can also use another static HTTP server or GitHub Pages without a Node.js
-backend; serve `.mjs` files with a JavaScript MIME type.
-Do not open the HTML file by double-clicking it; ES modules should load over HTTP.
+The default service is **AKS**. On each page load or refresh, the language follows
+the browser's language preferences, falling back to English if none is supported.
+Use the dropdowns to change the service or language.
+
+> [!tip]
+> The page uses the GitHub API to discover the latest services and languages supported by the data source. Downloading the directory and checklists requires access to `api.github.com` and `raw.githubusercontent.com`.
+> - GitHub's public API is rate-limited: unauthenticated requests are typically limited to 60 per hour per public outbound IP address.
+> - **Refresh from GitHub** retries the live directory; no GitHub token is needed in the browser.
+> Successful directory API responses are validated, used immediately, and saved to the current browser's `localStorage`, replacing the previously cached result.
+>
+> If the API fails (including HTTP errors, rate limits, network errors, timeouts, or invalid data), the page uses the browser cache first, then the bundled `web/catalog-snapshot.json` if no valid cache is available.
+> - The page explicitly reports that the API failed and the latest service and language lists could not be retrieved. It identifies whether the browser cache or the bundled `web/catalog-snapshot.json` is being used.
+>
+> **The actual checklist items are still downloaded live from the upstream source**, independently of GitHub API calls.
+
+> [!note]
+> - Statuses and comments stay in the current browser and **are not uploaded to GitHub.**
+> - Press `Ctrl+C` in the terminal to stop the server when finished.
+
+<details>
+<summary>For website maintainers</summary>
+
+Maintainers can regenerate the bundled directory from this project directory
+using Node.js and an authenticated GitHub CLI (`gh`):
+
+```powershell
+node .\web\scripts\update-catalog.mjs
+```
+
+Commit and deploy the updated `web/catalog-snapshot.json` with the website.
+
+</details>
 
 ## Running PowerShell Locally
 
