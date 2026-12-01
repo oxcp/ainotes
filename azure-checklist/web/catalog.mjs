@@ -1,4 +1,5 @@
 export const CATALOG_URL = "https://api.github.com/repos/Azure/review-checklists/git/trees/main:checklists";
+export const CATALOG_SNAPSHOT_URL = new URL("./catalog-snapshot.json", import.meta.url).href;
 
 const names = {
   acr: "Azure Container Registry", adf: "Azure Data Factory", ado: "Azure DevOps",
@@ -27,7 +28,7 @@ const names = {
 
 export function discoverServices(document) {
   if (!Array.isArray(document?.tree) || document.truncated) {
-    throw new Error("Invalid or truncated GitHub directory");
+    throw new SyntaxError("Invalid or truncated GitHub directory");
   }
   const services = new Map();
   for (const entry of document.tree) {
@@ -41,7 +42,7 @@ export function discoverServices(document) {
     const service = services.get(id);
     if (!service.languages.includes(language)) service.languages.push(language);
   }
-  if (!services.size) throw new Error("No service checklists found");
+  if (!services.size) throw new SyntaxError("No service checklists found");
   return [...services.values()].sort((a, b) => a.label.localeCompare(b.label, "en"));
 }
 

@@ -17,11 +17,6 @@ node .\web\server.mjs
 ```
 
 保持终端运行，在浏览器打开 **http://127.0.0.1:4173**。
-默认服务为 **AKS**；每次打开或刷新页面，语言按浏览器语言偏好选择，
-区分简体和繁体中文，没有支持的语言时回退到英语；可以通过下拉列表切换服务和语言。
-下载目录和清单需要能够访问 `api.github.com` 和 `raw.githubusercontent.com`。
-状态与备注只保存在当前浏览器，不会上传至 GitHub。
-使用完毕后，在终端按 `Ctrl+C` 停止服务器。
 
 如果端口被占用，在同一 PowerShell 窗口执行：
 
@@ -32,11 +27,36 @@ node .\web\server.mjs
 
 然后访问 **http://127.0.0.1:4174**。
 
-这是静态网页加浏览器端动态交互：JSON 下载、表格渲染、筛选和语言转换
-均在浏览器中完成，`server.mjs` 只提供静态文件，不处理清单业务。
-也可以使用其他静态 HTTP 服务器或 GitHub Pages，无需 Node.js 后端；
-需正确提供 `.mjs` 文件的 JavaScript MIME 类型。
-不要直接双击 HTML 文件，ES 模块应通过 HTTP 加载。
+默认服务为 **AKS**；每次打开或刷新页面，语言按浏览器语言偏好选择，没有支持的语言时回退到英语；可以通过下拉列表切换服务和语言。
+
+> [!tip]
+> 页面通过GitHub API获取数据源中最新支持的服务目录和语言列表。下载目录清单需要能够访问 `api.github.com` 和 `raw.githubusercontent.com`。
+> - GitHub 的公开 API 有限流：未认证请求通常每个出口 IP 每小时 60 次
+> - 点击“从 GitHub 重新载入”可重试实时目录，浏览器不需要 GitHub Token。
+> 目录 API 成功返回后，验证并立即使用其结果，同时写入当前浏览器的 `localStorage`，替换上次成功的暂存内容。
+>
+> API 失败（包括 HTTP 错误、限流、网络错误、超时或无效数据）时，优先使用浏览器缓存，没有有效缓存再使用随站点发布的 `web/catalog-snapshot.json`。
+> - 页面会明确提API失败，无法获取最新的服务和语言列表。当前将使用浏览器缓存，或使用随站点发布的 `web/catalog-snapshot.json`。
+>
+> **具体的检查条目内容仍从上游实时下载。**，不依赖于GitHub API调用。
+
+> [!note]
+> - 状态与备注只保存在当前浏览器，**不会上传至 GitHub。**
+> - 使用完毕后，在终端按 `Ctrl+C` 停止服务器。
+
+<details>
+<summary>针对网站维护者说明</summary>
+
+维护者可使用 Node.js 和已登录的 GitHub CLI（`gh`），在本项目目录重新生成目录快照：
+
+```powershell
+node .\web\scripts\update-catalog.mjs
+```
+
+将更新后的 `web/catalog-snapshot.json` 随网站一起提交和部署。
+
+</details>
+
 
 ## PowerShell 本地使用
 

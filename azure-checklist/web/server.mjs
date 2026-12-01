@@ -14,6 +14,7 @@ const files = new Map([
   ["/model.mjs", ["model.mjs", "text/javascript; charset=utf-8"]],
   ["/i18n.mjs", ["i18n.mjs", "text/javascript; charset=utf-8"]],
   ["/catalog.mjs", ["catalog.mjs", "text/javascript; charset=utf-8"]],
+  ["/catalog-snapshot.json", ["catalog-snapshot.json", "application/json; charset=utf-8"]],
   ["/vendor/opencc-t2cn.mjs", ["vendor/opencc-t2cn.mjs", "text/javascript; charset=utf-8"]],
 ]);
 

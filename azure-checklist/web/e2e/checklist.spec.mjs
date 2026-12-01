@@ -244,9 +244,10 @@ test("migrates existing AKS review records without leaking them into other servi
 
 test("directory errors are retryable and refreshing discovers new services", async ({ page }) => {
   await mockSources(page);
-  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 403, body: "Rate limit" }));
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ status: 503 }));
   await page.goto("/");
-  await expect(page.locator("#load-error")).toContainText("403");
+  await expect(page.locator("#load-error")).toContainText("503");
   await expect(page.locator("#service")).toBeDisabled();
   await page.unroute(CATALOG_URL);
   await page.route(CATALOG_URL, (route) => route.fulfill({ json: catalog }));
@@ -257,6 +258,116 @@ test("directory errors are retryable and refreshing discovers new services", asy
   }));
   await page.locator("#reload").click();
   await expect(page.locator("#service option")).toHaveCount(5);
+});
+
+test("successful directory refreshes update the browser cache and later failures preserve it", async ({ page }) => {
+  await mockSources(page);
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  const updated = { tree: [...catalog.tree, { path: "future_checklist.en.json", type: "blob" }] };
+  await page.route(CATALOG_URL, (route) => route.fulfill({ json: updated }));
+  await page.locator("#reload").click();
+  await expect(page.locator("#service option")).toHaveCount(5);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("azure-checklist.catalog.v1")))).toEqual(updated);
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ status: 500 }));
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 503 }));
+  await page.reload();
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#service option")).toHaveCount(5);
+  await expect(page.locator("#catalog-notice")).toContainText("cached browser directory");
+  await expect(page.locator("#catalog-notice")).toContainText("503");
+  await page.route(CATALOG_URL, (route) => route.fulfill({ json: { tree: [], truncated: true } }));
+  await page.locator("#reload").click();
+  await expect(page.locator("#catalog-notice")).not.toContainText("503");
+  await expect(page.locator("#catalog-notice")).toContainText("cached browser directory");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("azure-checklist.catalog.v1")))).toEqual(updated);
+});
+
+test("network failure uses the bundled directory when the browser cache is corrupt", async ({ page }) => {
+  await mockSources(page);
+  await page.addInitScript(() => localStorage.setItem("azure-checklist.catalog.v1", "invalid-json"));
+  await page.route(CATALOG_URL, (route) => route.abort("failed"));
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ json: catalog }));
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#catalog-notice")).toContainText("bundled");
+  await expect(page.locator("#catalog-notice")).toContainText("unavailable or invalid");
+});
+
+test("blocked directory storage does not prevent live results or bundled fallback", async ({ page }) => {
+  await mockSources(page);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "azure-checklist.catalog.v1") throw new Error("Quota exceeded");
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#catalog-notice")).toContainText("could not be read or updated");
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 503 }));
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ json: catalog }));
+  await page.reload();
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#catalog-notice")).toContainText("bundled");
+});
+
+test("a directory timeout uses a fresh request to load the bundled snapshot", async ({ page }) => {
+  await mockSources(page);
+  await page.clock.install();
+  await page.route(CATALOG_URL, () => {});
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ json: catalog }));
+  await page.goto("/");
+  await expect(page.locator("#load-status")).toContainText("Discovering");
+  await page.clock.fastForward(20001);
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#catalog-notice")).toContainText("timed out");
+  await expect(page.locator("#catalog-notice")).toContainText("bundled");
+});
+
+for (const status of [403, 429]) {
+  test(`HTTP ${status} uses the bundled directory with a visible notice and recovers on refresh`, async ({ page }) => {
+    await mockSources(page);
+    await page.route(CATALOG_URL, (route) => route.fulfill({ status, body: "Rate limit" }));
+    if (status === 429) {
+      await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ json: catalog }));
+    }
+    await page.goto("/");
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+    await expect(page.locator("#load-error")).toBeHidden();
+    await expect(page.locator("#catalog-notice")).toContainText(`HTTP ${status}`);
+    await expect(page.locator("#catalog-notice")).toContainText("bundled");
+    if (status === 403) expect(await page.locator("#service option").count()).toBeGreaterThan(45);
+    await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+    await page.unroute(CATALOG_URL);
+    await page.route(CATALOG_URL, (route) => route.fulfill({ json: catalog }));
+    await page.locator("#reload").click();
+    await expect(page.locator("#catalog-notice")).toBeHidden();
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  });
+}
+
+test("a rate-limited directory still loads real upstream AKS data", async ({ page }) => {
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 403 }));
+  await page.goto("/");
+  await expect(page.locator("#catalog-notice")).toContainText("HTTP 403");
+  await expect(page.locator("#checklist-body tr").first()).toBeVisible({ timeout: 30000 });
+  await expect(page.locator("#load-error")).toBeHidden();
+  const count = Number(await page.locator("#total-count").textContent());
+  expect(count).toBeGreaterThan(100);
+  await expect(page.locator("#checklist-body tr")).toHaveCount(count);
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+});
+
+test("an unavailable bundled directory reports an error instead of loading an empty list", async ({ page }) => {
+  await mockSources(page);
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 403 }));
+  await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/");
+  await expect(page.locator("#load-error")).toContainText("404");
+  await expect(page.locator("#service")).toBeDisabled();
+  await expect(page.locator("#checklist-body tr")).toHaveCount(0);
 });
 
 test("a service download failure preserves the previous service and its review", async ({ page }) => {

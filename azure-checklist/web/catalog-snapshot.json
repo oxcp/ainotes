@@ -1,0 +1,1046 @@
+{
+  "source": "https://api.github.com/repos/Azure/review-checklists/git/trees/main:checklists",
+  "generatedAt": "2026-12-01T05:45:15.797Z",
+  "tree": [
+    {
+      "path": "README.md",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "acr_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "adf_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "ado_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "adx_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "afd_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "ai_lz_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "aks_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "alz_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "apim_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "appsvc_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "aro_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "avd_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "avd_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "avd_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "avd_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "avd_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_implementation_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_implementation_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_implementation_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_implementation_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "avs_implementation_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azfun_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_arc_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azure_storage_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurebotservice_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "azurespringapps_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "blob_storage_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "blob_storage_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "blob_storage_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "blob_storage_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "blob_storage_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "checklist.en.master.json",
+      "type": "blob"
+    },
+    {
+      "path": "checklist.schema.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "container_apps_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "cosmosdb_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "cost_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "databricks_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "datasecurity_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_provisioning_service_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "device_update_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "dns_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "eh_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "hci_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "hci_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "hci_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "hci_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "hci_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "identity_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "iot_hub_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "keyvault_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "logic_app_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "multitenancy_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "mysql_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "network_appdelivery_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "postgreSQL_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "purview_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "recoveryservicesvault_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "redis_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "resiliency_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "resiliency_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "resiliency_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "resiliency_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "resiliency_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "sap_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "security_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicebus_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "servicefabric_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "sql_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "sqldb_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "streamanalytics_checklist.zh-Hant.json",
+      "type": "blob"
+    },
+    {
+      "path": "synapse_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "template.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.en.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.es.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.ja.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.ko.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.pt.json",
+      "type": "blob"
+    },
+    {
+      "path": "waf_checklist.zh-Hant.json",
+      "type": "blob"
+    }
+  ]
+}

@@ -33,6 +33,11 @@ https://api.github.com/repos/Azure/review-checklists/git/trees/main:checklists
 页面按 `<服务前缀>_checklist.<语言>.json` 自动识别服务和实际可用语言，
 忽略模板、schema、master 汇总文件。服务下拉列表同时包含 Azure 服务、
 工作负载及架构专题；不是写死的服务白名单，新前缀会自动出现。
+API 成功时验证并立即使用返回目录，同时写入当前浏览器的 `localStorage`，
+替换上次成功结果。API 失败时优先使用浏览器缓存，没有有效缓存再读取
+随站点发布的 `catalog-snapshot.json`，并显示来源和可能缺少新增服务或语言的提示。
+目录缓存与评审记录分开保存；仅属于当前浏览器和站点来源，清理站点数据会删除它。
+它不会改写仓库中的快照文件或更新其他访问者的目录。
 已有服务显示易读名称，新前缀默认显示文件前缀，保留 `postgreSQL` 等大小写。
 切换服务或语言后，浏览器下载：
 
@@ -48,8 +53,16 @@ https://raw.githubusercontent.com/Azure/review-checklists/main/checklists/<服�
 区分简体和繁体中文，没有支持的语言时回退到英语。仍可通过下拉列表手动切换。
 若上游删除 AKS，则选择目录中的第一个可用服务。
 下载需要能够访问 `api.github.com` 和 `raw.githubusercontent.com`；
-GitHub API 未认证请求可能限流（HTTP 403 / 429），页面会提示并提供重试。
+GitHub API 未认证请求可能限流（HTTP 403 / 429）；这些 HTTP 错误以及网络错误、
+超时、无效目录数据都会触发上述回退。浏览器缓存不可用或损坏时明确提示，不阻止使用实时目录或站点快照。
+具体清单仍从 `raw.githubusercontent.com` 实时下载。点击重新载入可重试实时目录，
+成功后更新浏览器缓存并撤销回退提示。没有有效缓存且快照也无法加载时明确报错，不展示空列表冒充成功。
+无需在网页中配置 GitHub Token。
 HTML 的 GitHub `tree` 地址不能当 JSON 下载地址。
+
+维护者安装并登录 GitHub CLI（`gh`）后，可在 `web` 目录执行
+`node scripts/update-catalog.mjs`，重新从上游生成快照；将更新的
+`catalog-snapshot.json` 随站点一起提交和部署。此维护步骤不影响正常使用无需 npm 安装或构建。
 
 ### 简体中文如何生成
 

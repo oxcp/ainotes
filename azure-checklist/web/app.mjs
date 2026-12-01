@@ -1,15 +1,16 @@
 import { LANGUAGES, browserLanguage, sourceUrl, normalizeChecklist, reviewFor, filterItems, safeLink } from "./model.mjs";
 import { translate } from "./i18n.mjs";
-import { CATALOG_URL, discoverServices, supportsLanguage } from "./catalog.mjs";
+import { CATALOG_URL, CATALOG_SNAPSHOT_URL, discoverServices, supportsLanguage } from "./catalog.mjs";
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = "aks-checklist.reviews.v1";
+const CATALOG_STORAGE_KEY = "azure-checklist.catalog.v1";
 const initialLanguage = browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
 const state = {
   checklist: null, reviews: new Map(), transient: new Map(), language: initialLanguage,
   controller: null, requestId: 0, requestedLanguage: initialLanguage, storageFailed: false,
   services: [], service: "aks", requestedService: "aks", retryCatalog: false,
-  loadedService: null,
+  loadedService: null, catalogNotice: null, catalogStorageFailed: false,
 };
 const t = (key, values) => translate(state.language, key, values);
 
@@ -37,6 +38,14 @@ function updateSaveNote() {
   $("save-note").textContent = `${t("translation")} ${t(state.storageFailed ? "storage" : "saved")}`;
 }
 
+function updateCatalogNotice() {
+  const notices = [];
+  if (state.catalogNotice) notices.push(t(state.catalogNotice.key, { reason: state.catalogNotice.reason }));
+  if (state.catalogStorageFailed) notices.push(t("catalogStorageFailed"));
+  $("catalog-notice").hidden = !notices.length;
+  $("catalog-notice").textContent = notices.join(" ");
+}
+
 function applyLanguage() {
   document.documentElement.lang = state.language;
   document.title = t("title");
@@ -49,6 +58,7 @@ function applyLanguage() {
   $("storage-warning").textContent = t("storage");
   $("storage-warning").hidden = !state.storageFailed;
   updateSaveNote();
+  updateCatalogNotice();
 }
 
 function currentReview(item) {
@@ -243,12 +253,19 @@ function errorReason(error, timedOut) {
       : error instanceof SyntaxError ? t("invalid") : t("network");
 }
 
+function catalogServices(catalog) {
+  const services = discoverServices(catalog)
+    .filter((service) => LANGUAGES.some(({ code }) => supportsLanguage(service, code)));
+  if (!services.length) throw new SyntaxError("No supported checklist languages");
+  return services;
+}
+
 async function refreshCatalog() {
   state.controller?.abort();
-  const controller = new AbortController();
+  let controller = new AbortController();
   state.controller = controller;
   const requestId = ++state.requestId;
-  const timeout = setTimeout(() => controller.abort(), 20000);
+  let timeout = setTimeout(() => controller.abort(), 20000);
   $("service").disabled = true;
   $("language").disabled = true;
   $("reload").disabled = true;
@@ -256,11 +273,44 @@ async function refreshCatalog() {
   $("load-status").classList.add("loading");
   $("load-status").textContent = t("discovering");
   try {
-    const services = discoverServices(await fetchJson(CATALOG_URL, controller.signal))
-      .filter((service) => LANGUAGES.some(({ code }) => supportsLanguage(service, code)));
-    if (!services.length) throw new SyntaxError("No supported checklist languages");
+    let services;
+    let notice = null;
+    let storageFailed = false;
+    try {
+      const catalog = await fetchJson(CATALOG_URL, controller.signal);
+      services = catalogServices(catalog);
+      if (requestId !== state.requestId) return;
+      try {
+        localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
+      } catch {
+        storageFailed = true;
+      }
+    } catch (error) {
+      if (requestId !== state.requestId) return;
+      const reason = errorReason(error, controller.signal.aborted);
+      clearTimeout(timeout);
+      try {
+        const cached = localStorage.getItem(CATALOG_STORAGE_KEY);
+        if (cached !== null) services = catalogServices(JSON.parse(cached));
+      } catch {
+        storageFailed = true;
+      }
+      if (services) {
+        notice = { key: "catalogCached", reason };
+      } else {
+        controller = new AbortController();
+        state.controller = controller;
+        timeout = setTimeout(() => controller.abort(), 20000);
+        const catalog = await fetchJson(CATALOG_SNAPSHOT_URL, controller.signal);
+        services = catalogServices(catalog);
+        notice = { key: "catalogSnapshot", reason };
+      }
+    }
     if (requestId !== state.requestId) return;
     state.services = services;
+    state.catalogNotice = notice;
+    state.catalogStorageFailed = storageFailed;
+    updateCatalogNotice();
     $("service").replaceChildren(...services.map((service) =>
       new Option(`${service.label} (${service.id})`, service.id)));
     const service = services.find(({ id }) => id === state.service) || services[0];
