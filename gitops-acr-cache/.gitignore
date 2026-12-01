@@ -3,3 +3,6 @@ __pycache__/
 *.kubeconfig
 instruction.md
 .checklist-import-*.*
+*_checklist.*.json
+review_checklist_*_imported*.xlsm
+
