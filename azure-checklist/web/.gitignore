@@ -1,0 +1,5 @@
+node_modules/
+playwright-report/
+test-results/
+!playwright.config.mjs
+!test/model.test.mjs

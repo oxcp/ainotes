@@ -1,0 +1,275 @@
+import { test, expect } from "@playwright/test";
+import { CATALOG_URL } from "../catalog.mjs";
+
+const routePattern = "https://raw.githubusercontent.com/Azure/review-checklists/main/checklists/aks_checklist.*.json";
+const catalog = {
+  tree: [
+    ...["aks", "acr"].flatMap((service) => ["en", "zh-Hant", "ja", "ko", "es", "pt"]
+      .map((language) => ({ path: `${service}_checklist.${language}.json`, type: "blob" }))),
+    { path: "postgreSQL_checklist.en.json", type: "blob" },
+    { path: "new_service_checklist.en.json", type: "blob" },
+    { path: "template.json", type: "blob" },
+  ],
+};
+const data = (language = "en") => {
+  const translated = language !== "en";
+  return {
+    metadata: { name: "Azure AKS Review", state: "GA", timestamp: "February 20, 2024" },
+    status: (translated ? ["未驗證", "打開", "實現", "不需要", "不適用"]
+      : ["Not verified", "Open", "Fulfilled", "Not required", "N/A"]).map((name) => ({ name })),
+    severities: (translated ? ["高", "中等", "低"] : ["High", "Medium", "Low"]).map((name) => ({ name })),
+    items: [
+      { id: "01.01.01", guid: "KEEP", category: translated ? "網路" : "Network",
+        subcategory: "Ingress", text: translated ? "使用安全網路" : "Use a secure network",
+        severity: translated ? "高" : "High", waf: "Security", service: "AKS",
+        link: "https://learn.microsoft.com/azure/aks/", graph_success: "resources | count" },
+      { id: "01.01.02", guid: "OTHER", category: translated ? "計算" : "Compute",
+        text: translated ? "調整節點大小" : "Size your nodes", severity: translated ? "低" : "Low" },
+    ],
+  };
+};
+
+async function mockSources(page) {
+  await page.route(CATALOG_URL, (route) => route.fulfill({ json: catalog }));
+  await page.route(routePattern, async (route) => {
+    const language = /aks_checklist\.(.+)\.json/.exec(route.request().url())[1];
+    await route.fulfill({ json: data(language) });
+  });
+}
+
+test("defaults to AKS and English even in a Chinese browser and after reloading", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "zh-CN" });
+  try {
+    const page = await context.newPage();
+    await mockSources(page);
+    await page.goto("/");
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+    await expect(page.locator("#service")).toHaveValue("aks");
+    await expect(page.locator("#language")).toHaveValue("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.locator("#language").selectOption("zh-Hans");
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+    await page.reload();
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+    await expect(page.locator("#service")).toHaveValue("aks");
+    await expect(page.locator("#language")).toHaveValue("en");
+    await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("loads JSON, filters recommendations, shows details and keeps reviews across language/reload", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await mockSources(page);
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+  await page.locator("#search").fill("secure");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(1);
+  await page.locator("summary").click();
+  await expect(page.locator("pre")).toHaveText("resources | count");
+  await page.locator(".row-notes").fill("Keep this design decision");
+  await page.locator(".row-status").selectOption("2");
+  await expect(page.locator("#fulfilled-count")).toHaveText("1");
+  await page.locator("#language").selectOption("zh-Hant");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator(".recommendation").first()).toHaveText("使用安全網路");
+  await expect(page.locator(".row-notes").first()).toHaveValue("Keep this design decision");
+  await expect(page.locator(".row-status").first()).toHaveValue("2");
+  await expect(page.locator(".row-status").first().locator("option:checked")).toHaveText("實現");
+  await page.reload();
+  await expect(page.locator(".row-notes").first()).toHaveValue("Keep this design decision");
+  await expect(page.locator(".row-status").first()).toHaveValue("2");
+  await page.locator("#status-filter").selectOption("1");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(0);
+  await expect(page.locator("#empty-state")).toBeVisible();
+  await page.locator("#reset-filters").click();
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test("a failed translation or invalid JSON keeps the previous checklist and can be retried", async ({ page }) => {
+  await mockSources(page);
+  await page.goto("/");
+  await expect(page.locator("#total-count")).toHaveText("2");
+  await page.route("**/aks_checklist.ja.json", (route) => route.fulfill({ status: 404, body: "Missing" }));
+  await page.locator("#language").selectOption("ja");
+  await expect(page.locator("#load-error")).toContainText("404");
+  await expect(page.locator("#language")).toHaveValue("en");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await page.unroute("**/aks_checklist.ja.json");
+  await page.locator("#retry").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await page.route("**/aks_checklist.ko.json", (route) => route.fulfill({ json: { bad: "data" } }));
+  await page.locator("#language").selectOption("ko");
+  await expect(page.locator("#load-error")).toBeVisible();
+  await expect(page.locator("#language")).toHaveValue("ja");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+});
+
+test("the newest language selection wins when earlier downloads finish late", async ({ page }) => {
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  await mockSources(page);
+  await page.route("**/aks_checklist.ja.json", async (route) => {
+    await waiting;
+    await route.fulfill({ json: data("ja") }).catch(() => {});
+  });
+  await page.goto("/");
+  await expect(page.locator("#total-count")).toHaveText("2");
+  await page.locator("#language").selectOption("ja");
+  await page.locator("#language").selectOption("pt");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt");
+  release();
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.pt\.json$/);
+  await expect(page.locator("#language")).toHaveValue("pt");
+});
+
+test("renders JSON as text, handles unavailable storage and stays usable on mobile", async ({ page }) => {
+  await mockSources(page);
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => { throw new Error("Unavailable"); };
+  });
+  const unsafe = data();
+  unsafe.items[0].text = "<img src=x onerror=alert(1)>";
+  unsafe.items[0].link = "javascript:alert(1)";
+  await page.route(routePattern, (route) => route.fulfill({ json: unsafe }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".recommendation").first()).toHaveText("<img src=x onerror=alert(1)>");
+  await expect(page.locator("#checklist-body img")).toHaveCount(0);
+  await expect(page.locator("#checklist-body a")).toHaveCount(0);
+  await page.locator(".row-notes").first().fill("Still editable");
+  await expect(page.locator("#storage-warning")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const scroll = page.locator(".table-scroll");
+  expect(await scroll.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+});
+
+test("downloads each real upstream language and displays its own published item count", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto("/");
+  for (const language of ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "pt"]) {
+    if (language !== "en") await page.locator("#language").selectOption(language);
+    await expect(page.locator("#checklist")).toHaveAttribute("aria-busy", "false", { timeout: 30000 });
+    await expect(page.locator("#load-error")).toBeHidden();
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    const count = Number(await page.locator("#total-count").textContent());
+    expect(count).toBeGreaterThan(100);
+    await expect(page.locator("#checklist-body tr")).toHaveCount(count);
+    const upstream = language === "zh-Hans" ? "zh-Hant" : language;
+    await expect(page.locator("#source-link")).toHaveAttribute("href", new RegExp(`aks_checklist\\.${upstream}\\.json$`));
+  }
+  expect(await page.locator("#service option").count()).toBeGreaterThan(45);
+  await page.locator("#service").selectOption("acr");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /acr_checklist\.pt\.json$/);
+  await page.locator("#language").selectOption("zh-Hans");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /acr_checklist\.zh-Hant\.json$/);
+  await expect(page.locator("#load-error")).toBeHidden();
+  await page.screenshot({ path: "test-results/azure-review-desktop.png", fullPage: true });
+});
+
+test("discovers services, isolates reviews and converts Traditional Chinese text for the selected service", async ({ page }) => {
+  await mockSources(page);
+  await page.route("**/postgreSQL_checklist.en.json", (route) => route.fulfill({ json: data() }));
+  const traditional = data("zh-Hant");
+  traditional.metadata.name = "容器登錄檢查清單";
+  traditional.items[0].text = "檢查儲存體與節點";
+  traditional.items[0].description = "檢查應用程式資訊";
+  await page.route("**/acr_checklist.*.json", (route) => route.fulfill({ json: traditional }));
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await expect(page.locator("#service option")).toHaveCount(4);
+  await page.locator(".row-notes").first().fill("AKS only 備註");
+  await page.locator(".row-status").first().selectOption("2");
+  await page.locator("#service").selectOption("acr");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /acr_checklist\.en\.json$/);
+  await expect(page.locator(".row-notes").first()).toHaveValue("");
+  await page.locator("#language").selectOption("zh-Hans");
+  await expect(page.locator("#checklist-title")).toHaveText("容器登录检查清单");
+  await expect(page.locator("#language-notice")).toBeHidden();
+  await expect(page.locator(".page-footer")).toHaveCount(0);
+  await expect(page.locator(".footnote")).toHaveCount(0);
+  await expect(page.locator("#save-note")).toHaveText("服务及可用语言从 GitHub 自动发现。 状态与备注会自动储存在此浏览器，不会上传至GitHub");
+  await expect(page.locator(".recommendation").first()).toHaveText("检查储存体与节点");
+  await expect(page.locator(".description").first()).toHaveText("检查应用程式资讯");
+  await expect(page.locator(".row-status").first().locator("option:checked")).toHaveText("未验证");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /acr_checklist\.zh-Hant\.json$/);
+  await page.locator("#category-filter").selectOption("网路");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(1);
+  await page.locator(".row-notes").fill("ACR only 備註");
+  await expect(page.locator("#save-note")).toHaveText("服务及可用语言从 GitHub 自动发现。 状态与备注会自动储存在此浏览器，不会上传至GitHub");
+  await page.locator("#service").selectOption("aks");
+  await expect(page.locator(".row-notes").first()).toHaveValue("AKS only 備註");
+  await expect(page.locator(".row-status").first()).toHaveValue("2");
+  await page.locator("#service").selectOption("acr");
+  await expect(page.locator(".row-notes").first()).toHaveValue("ACR only 備註");
+  await page.locator("#service").selectOption("postgreSQL");
+  await expect(page.locator("#language")).toHaveValue("en");
+  await expect(page.locator("#language option[value=zh-Hans]")).toBeDisabled();
+  await expect(page.locator("#language-notice")).toBeVisible();
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /postgreSQL_checklist\.en\.json$/);
+  await expect(page.locator("#load-error")).toBeHidden();
+});
+
+test("migrates existing AKS review records without leaking them into other services", async ({ page }) => {
+  await mockSources(page);
+  await page.addInitScript(() => localStorage.setItem("aks-checklist.reviews.v1", JSON.stringify({
+    keep: { statusIndex: 2, comments: "Existing AKS review" },
+  })));
+  await page.goto("/");
+  await expect(page.locator(".row-notes").first()).toHaveValue("Existing AKS review");
+  await expect(page.locator(".row-status").first()).toHaveValue("2");
+});
+
+test("directory errors are retryable and refreshing discovers new services", async ({ page }) => {
+  await mockSources(page);
+  await page.route(CATALOG_URL, (route) => route.fulfill({ status: 403, body: "Rate limit" }));
+  await page.goto("/");
+  await expect(page.locator("#load-error")).toContainText("403");
+  await expect(page.locator("#service")).toBeDisabled();
+  await page.unroute(CATALOG_URL);
+  await page.route(CATALOG_URL, (route) => route.fulfill({ json: catalog }));
+  await page.locator("#retry").click();
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await page.route(CATALOG_URL, (route) => route.fulfill({
+    json: { tree: [...catalog.tree, { path: "future_checklist.en.json", type: "blob" }] },
+  }));
+  await page.locator("#reload").click();
+  await expect(page.locator("#service option")).toHaveCount(5);
+});
+
+test("a service download failure preserves the previous service and its review", async ({ page }) => {
+  await mockSources(page);
+  await page.route("**/acr_checklist.en.json", (route) => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await page.locator(".row-notes").first().fill("Still here");
+  await page.locator("#service").selectOption("acr");
+  await expect(page.locator("#load-error")).toContainText("503");
+  await expect(page.locator("#service")).toHaveValue("aks");
+  await expect(page.locator(".row-notes").first()).toHaveValue("Still here");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+});
+
+test("a slower earlier service response cannot overwrite a later service selection", async ({ page }) => {
+  await mockSources(page);
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  await page.route("**/acr_checklist.en.json", async (route) => {
+    await waiting;
+    await route.fulfill({ json: data() }).catch(() => {});
+  });
+  await page.goto("/");
+  await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+  await page.locator("#service").selectOption("acr");
+  await page.locator("#service").selectOption("aks");
+  await expect(page.locator("#checklist")).toHaveAttribute("aria-busy", "false");
+  release();
+  await expect(page.locator("#service")).toHaveValue("aks");
+  await expect(page.locator("#source-link")).toHaveAttribute("href", /aks_checklist\.en\.json$/);
+});

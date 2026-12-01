@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#123c3c">
+    <title>Azure architecture review</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123c3c'/%3E%3Cpath d='m16 6 9 5v10l-9 5-9-5V11Zm0 0v10m9-5-9 5-9-5m9 5v10' fill='none' stroke='%237de4c8' stroke-width='2'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#checklist" data-i18n="skip">Skip to checklist</a>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Azure Review">
+        <svg class="brand-icon" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="m16 4 11 6v12l-11 6-11-6V10Zm0 0v12m11-6-11 6-11-6m11 6v12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        </svg>
+        <span data-i18n="workspace">AZURE REVIEW CHECKLISTS</span>
+      </a>
+      <a class="repo-link" href="https://github.com/Azure/review-checklists" target="_blank" rel="noopener noreferrer">Azure / review-checklists <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <section class="page-heading" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow" data-i18n="eyebrow">ASSESS / AZURE SERVICES</p>
+          <h1 id="page-title" data-i18n="title">Azure architecture review</h1>
+          <p class="lead" data-i18n="intro">Choose a language. Review recommendations. Keep your decisions in one place.</p>
+        </div>
+        <div class="selection-controls">
+        <div class="service-control">
+          <label for="service" data-i18n="serviceChoice">Azure service / topic</label>
+          <select id="service" disabled></select>
+        </div>
+        <div class="language-control">
+          <label for="language" data-i18n="language">Checklist language</label>
+          <select id="language">
+            <option value="en" lang="en">English</option>
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="es" lang="es">Español</option>
+            <option value="pt" lang="pt">Português</option>
+          </select>
+        </div>
+        </div>
+      </section>
+
+      <section class="overview" aria-labelledby="checklist-title">
+        <div class="overview-heading">
+          <div class="checklist-identity">
+            <span id="product-tag" class="product-tag">AZURE</span>
+            <h2 id="checklist-title">Azure Review</h2>
+            <span id="release-state" class="release-tag" hidden></span>
+          </div>
+          <div class="source-actions">
+            <a id="source-link" href="https://github.com/Azure/review-checklists/tree/main/checklists" target="_blank" rel="noopener noreferrer"><span data-i18n="source">Source JSON</span> <span aria-hidden="true">↗</span></a>
+            <button id="reload" type="button" class="button secondary" data-i18n="reload">Refresh from GitHub</button>
+          </div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span data-i18n="total">Recommendations</span><strong id="total-count">—</strong><span class="metric-accent" aria-hidden="true"></span></div>
+          <div class="metric"><span data-i18n="reviewed">Reviewed</span><strong id="reviewed-count">—</strong></div>
+          <div class="metric"><span data-i18n="open">Action items</span><strong id="open-count">—</strong></div>
+          <div class="metric"><span data-i18n="fulfilled">Fulfilled</span><strong id="fulfilled-count">—</strong></div>
+        </div>
+        <div class="progress-section">
+          <label for="review-progress" data-i18n="progress">Review progress</label>
+          <progress id="review-progress" max="100" value="0">0%</progress>
+          <span id="progress-value">0%</span>
+        </div>
+      </section>
+
+      <div id="load-status" class="load-status" role="status" aria-live="polite"></div>
+      <div id="load-error" class="notice error" role="alert" hidden>
+        <span id="error-message"></span><button id="retry" class="button secondary" type="button" data-i18n="retry">Try again</button>
+      </div>
+      <p id="storage-warning" class="notice warning" role="alert" hidden></p>
+      <p id="language-notice" class="notice warning" role="status" hidden></p>
+
+      <section id="checklist" class="checklist" aria-label="Azure review checklist" tabindex="-1">
+        <form id="filters" class="filters" role="search">
+          <div class="field search-field">
+            <label for="search" data-i18n="search">Search recommendations</label>
+            <input id="search" type="search" autocomplete="off" placeholder="Search ID, recommendation, service or notes…">
+          </div>
+          <div class="field"><label for="category-filter" data-i18n="category">Design area</label><select id="category-filter"><option value="">All</option></select></div>
+          <div class="field"><label for="waf-filter" data-i18n="waf">WAF pillar</label><select id="waf-filter"><option value="">All</option></select></div>
+          <div class="field"><label for="severity-filter" data-i18n="severity">Severity</label><select id="severity-filter"><option value="">All</option></select></div>
+          <div class="field"><label for="status-filter" data-i18n="status">Status</label><select id="status-filter"><option value="">All</option></select></div>
+        </form>
+        <div class="table-toolbar">
+          <p id="row-count" aria-live="polite">—</p>
+          <button type="button" id="reset-filters" class="text-button" data-i18n="reset">Clear filters</button>
+        </div>
+        <div class="table-scroll" role="region" aria-label="Azure review checklist" tabindex="0">
+          <table>
+            <caption class="sr-only" data-i18n="table">Azure review checklist</caption>
+            <colgroup><col class="id-col"><col class="area-col"><col class="item-col"><col class="waf-col"><col class="severity-col"><col class="status-col"><col class="notes-col"></colgroup>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="id">ID</th><th scope="col" data-i18n="category">Design area</th>
+                <th scope="col" data-i18n="item">Recommendation</th><th scope="col" data-i18n="waf">WAF pillar</th>
+                <th scope="col" data-i18n="severity">Severity</th><th scope="col" data-i18n="status">Status</th>
+                <th scope="col" data-i18n="notes">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="checklist-body"></tbody>
+          </table>
+          <p id="empty-state" class="empty-state" data-i18n="empty" hidden>No recommendations match these filters.</p>
+        </div>
+        <div class="table-footer">
+          <span id="save-note">Services and available languages are discovered automatically from GitHub. Notes and statuses save locally in this browser and are not uploaded to GitHub.</span>
+          <span><span data-i18n="updated">Checklist updated</span>: <span id="updated-at">—</span></span>
+        </div>
+      </section>
+      <noscript>This page requires JavaScript to download and display the checklist.</noscript>
+    </main>
+  </body>
+</html>
