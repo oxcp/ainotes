@@ -11,6 +11,7 @@ const state = {
   controller: null, requestId: 0, requestedLanguage: initialLanguage, storageFailed: false,
   services: [], service: "aks", requestedService: "aks", retryCatalog: false,
   loadedService: null, catalogNotice: null, catalogStorageFailed: false,
+  catalogNoticeDismissed: false,
 };
 const t = (key, values) => translate(state.language, key, values);
 
@@ -42,8 +43,8 @@ function updateCatalogNotice() {
   const notices = [];
   if (state.catalogNotice) notices.push(t(state.catalogNotice.key, { reason: state.catalogNotice.reason }));
   if (state.catalogStorageFailed) notices.push(t("catalogStorageFailed"));
-  $("catalog-notice").hidden = !notices.length;
-  $("catalog-notice").textContent = notices.join(" ");
+  $("catalog-notice").hidden = state.catalogNoticeDismissed || !notices.length;
+  $("catalog-message").textContent = notices.join(" ");
 }
 
 function applyLanguage() {
@@ -310,6 +311,7 @@ async function refreshCatalog() {
     state.services = services;
     state.catalogNotice = notice;
     state.catalogStorageFailed = storageFailed;
+    state.catalogNoticeDismissed = false;
     updateCatalogNotice();
     $("service").replaceChildren(...services.map((service) =>
       new Option(`${service.label} (${service.id})`, service.id)));
@@ -428,6 +430,11 @@ $("service").addEventListener("change", () => {
 });
 $("language").addEventListener("change", (event) => loadChecklist(event.target.value, $("service").value));
 $("reload").addEventListener("click", refreshCatalog);
+$("dismiss-catalog-notice").addEventListener("click", () => {
+  state.catalogNoticeDismissed = true;
+  updateCatalogNotice();
+  $("reload").focus();
+});
 $("retry").addEventListener("click", () => state.retryCatalog
   ? refreshCatalog() : loadChecklist(state.requestedLanguage, state.requestedService));
 $("filters").addEventListener("submit", (event) => event.preventDefault());

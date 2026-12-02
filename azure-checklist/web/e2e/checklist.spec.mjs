@@ -351,6 +351,50 @@ test("a directory timeout uses a fresh request to load the bundled snapshot", as
   await expect(page.locator("#catalog-notice")).toContainText("bundled");
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`cached directory notice is dismissible above the content at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockSources(page);
+    await page.goto("/");
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+    await page.locator(".row-notes").first().fill("Keep this review");
+    await page.route(CATALOG_URL, (route) => route.fulfill({ status: 403 }));
+    await page.locator("#reload").click();
+    const notice = page.locator("#catalog-notice");
+    await expect(notice).toContainText("HTTP 403");
+    await expect(notice).toContainText("cached browser directory");
+    await expect(page.locator("#reload")).toBeEnabled();
+    const noticeBox = await notice.boundingBox();
+    const mainBox = await page.locator("main").boundingBox();
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(mainBox.y);
+    const dismiss = page.getByRole("button", { name: "Dismiss notice" });
+    const buttonBox = await dismiss.boundingBox();
+    expect(buttonBox.x).toBeGreaterThanOrEqual(0);
+    expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(viewport.width);
+    await dismiss.focus();
+    await page.keyboard.press("Enter");
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#reload")).toBeFocused();
+    await page.locator("#language").selectOption("zh-Hans");
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+    await expect(notice).toBeHidden();
+    await expect(page.locator(".row-notes").first()).toHaveValue("Keep this review");
+    await page.locator("#reload").click();
+    await expect(notice).toBeVisible();
+    await expect(page.getByRole("button", { name: "关闭提示" })).toBeVisible();
+    await expect(page.locator("#reload")).toBeEnabled();
+    await page.getByRole("button", { name: "关闭提示" }).click();
+    await page.reload();
+    await expect(notice).toBeVisible();
+    await expect(page.locator("#checklist-body tr")).toHaveCount(2);
+    await page.unroute(CATALOG_URL);
+    await page.route(CATALOG_URL, (route) => route.fulfill({ json: catalog }));
+    await page.locator("#reload").click();
+    await expect(notice).toBeHidden();
+    await expect(page.locator(".row-notes").first()).toHaveValue("Keep this review");
+  });
+}
+
 for (const status of [403, 429]) {
   test(`HTTP ${status} uses the bundled directory with a visible notice and recovers on refresh`, async ({ page }) => {
     await mockSources(page);

@@ -72,6 +72,9 @@ progress::-moz-progress-bar { background: #338f6c; }
 .notice { border: 1px solid; border-radius: 7px; padding: 12px 15px; margin: 12px 0; font-size: 13px; }
 .error { border-color: #e4b6af; background: #fff2ef; color: #8a3026; display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .warning { border-color: #ddc383; background: #fff7e2; color: #755316; }
+.catalog-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 3.2%; border-bottom: 1px solid #ddc383; font-size: 12px; }
+.catalog-notice > span { min-width: 0; overflow-wrap: anywhere; }
+.catalog-notice button { flex-shrink: 0; }
 .checklist { background: #fff; border: 1px solid #dce5e0; border-radius: 10px; box-shadow: 0 2px 6px #173a2909; overflow: hidden; scroll-margin-top: 20px; }
 .filters { display: grid; grid-template-columns: minmax(230px, 2.1fr) repeat(4, minmax(115px, 1fr)); gap: 12px; padding: 20px 20px 16px; }
 .field { min-width: 0; }
@@ -122,6 +125,7 @@ pre { overflow: auto; white-space: pre-wrap; background: #f1f6f2; color: #345641
 @media (max-width: 640px) {
   main { padding: 24px 16px 16px; }
   .topbar { padding: 14px 16px; }
+  .catalog-notice { padding: 8px 16px; align-items: flex-start; gap: 10px; }
   .brand { font-size: 9px; letter-spacing: 1px; gap: 8px; }
   .repo-link { font-size: 10px; max-width: 120px; text-align: right; }
   .page-heading { flex-direction: column; align-items: stretch; gap: 18px; }
