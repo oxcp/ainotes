@@ -3,6 +3,67 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const runFile = promisify(execFile);
+const shortcutScript = `
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$shell = New-Object -ComObject WScript.Shell
+$link = $shell.CreateShortcut($env:AINOTES_SHORTCUT)
+if (!$link.TargetPath) { throw 'Shortcut has no filesystem target.' }
+[Console]::Write($link.TargetPath)
+`;
+
+async function shortcutTarget(filename) {
+    const { stdout } = await runFile('powershell.exe', [
+        '-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        Buffer.from(shortcutScript, 'utf16le').toString('base64'),
+    ], {
+        env: { ...process.env, AINOTES_SHORTCUT: filename },
+        encoding: 'utf8', windowsHide: true, timeout: 10000,
+    });
+    if (!stdout || !path.isAbsolute(stdout)) throw httpError(422, 'Shortcut has no absolute filesystem target.');
+    const target = await fs.realpath(stdout);
+    if (!isVisible(target.slice(path.parse(target).root.length).split(path.sep))) {
+        throw httpError(403, 'Shortcut target is outside the visible documentation tree.');
+    }
+    return target;
+}
+
+function isShortcut(filename) {
+    return process.platform === 'win32' && /\.lnk$/i.test(filename);
+}
+
+async function visibleTarget(base, parts) {
+    const candidate = path.join(base, ...parts);
+    const target = await fs.realpath(candidate);
+    const relative = path.relative(base, target);
+    if (path.isAbsolute(relative) || !isVisible(relative.split(path.sep))) {
+        throw httpError(403, 'This path is outside the visible documentation tree.');
+    }
+    return target;
+}
+
+async function resolveDocument(root, parts) {
+    let base = root;
+    for (let index = 0; index < parts.length; index++) {
+        const target = await visibleTarget(base, [parts[index]]);
+        if (isShortcut(target)) {
+            base = await shortcutTarget(target);
+            if ((await fs.stat(base)).isFile()) {
+                if (index !== parts.length - 2 || parts[index + 1] !== path.basename(base)) {
+                    throw httpError(404, 'Document not found.');
+                }
+                return base;
+            }
+        } else {
+            base = target;
+        }
+    }
+    return base;
+}
 
 const excludedDirectories = new Set(['node_modules', 'tests', '__pycache__', 'venv', 'copilot-worktrees']);
 const contentTypes = new Map([
@@ -33,16 +94,40 @@ function httpError(status, message) {
 async function directoryTree(root) {
     const tree = [];
     let visited = 0;
-    async function walk(parts) {
-        const entries = await fs.readdir(path.join(root, ...parts), { withFileTypes: true });
+    async function walk(directory, parts, ancestors) {
+        const identity = process.platform === 'win32' ? directory.toLowerCase() : directory;
+        if (ancestors.has(identity)) throw httpError(422, 'Shortcut directory cycle detected.');
+        const parents = new Set([...ancestors, identity]);
+        const entries = await fs.readdir(directory, { withFileTypes: true });
         for (const entry of entries) {
             const segments = [...parts, entry.name];
             if (!isVisible(segments) || entry.isSymbolicLink()) continue;
             if (++visited > 20000 || segments.length > 30) {
                 throw httpError(413, 'Local directory tree is too large for the documentation preview.');
             }
-            if (entry.isDirectory()) {
-                await walk(segments);
+            const filename = path.join(directory, entry.name);
+            if (entry.isFile() && isShortcut(entry.name)) {
+                try {
+                    const target = await shortcutTarget(filename);
+                    if ((await fs.stat(target)).isDirectory()) {
+                        await walk(target, segments, parents);
+                    } else {
+                        tree.push({
+                            type: 'blob',
+                            path: [...segments, path.basename(target)].join('/'),
+                            previewable: Boolean(getContentType(target)) && !isShortcut(target),
+                        });
+                    }
+                } catch (error) {
+                    if (error.status === 413) throw error;
+                    console.warn(`Documentation preview shortcut failed (${segments.join('/')}): ${error.message}`);
+                    tree.push({
+                        type: 'blob', path: segments.join('/'), previewable: false,
+                        error: `Shortcut unavailable: ${error.message}`,
+                    });
+                }
+            } else if (entry.isDirectory()) {
+                await walk(filename, segments, parents);
             } else if (entry.isFile()) {
                 tree.push({
                     type: 'blob',
@@ -52,7 +137,7 @@ async function directoryTree(root) {
             }
         }
     }
-    await walk([]);
+    await walk(root, [], new Set());
     return { truncated: false, tree };
 }
 
@@ -89,11 +174,7 @@ function createPreviewServer({ root = __dirname } = {}) {
             throw httpError(400, 'Invalid URL encoding.');
         }
         if (!isVisible(parts)) throw httpError(403, 'This path is not available in the documentation preview.');
-        const target = await fs.realpath(path.join(resolvedRoot, ...parts));
-        const relative = path.relative(resolvedRoot, target);
-        if (path.isAbsolute(relative) || !isVisible(relative.split(path.sep))) {
-            throw httpError(403, 'This path is outside the visible documentation tree.');
-        }
+        const target = await resolveDocument(resolvedRoot, parts);
         const type = getContentType(target);
         if (!type) throw httpError(403, 'This file type is not served by the documentation preview.');
         if (!(await fs.stat(target)).isFile()) throw httpError(404, 'Document not found.');
