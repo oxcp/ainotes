@@ -76,21 +76,33 @@
 
 #### 暂停/恢复流程图
 
+以下三个阶段按顺序衔接，每张图从左向右阅读。
+
+**阶段 1：聊天状态保存与暂停**
+
 ```mermaid
-flowchart TD
-    A["正常聊天：调用模型并得到回答"] --> B["追加问答到 self.state.history<br/>更新计数和时间"]
-    B --> C["save_state：完整状态成功写入持久化卷"]
-    C --> D["平台暂停 sandbox：冻结运行现场"]
-    D --> E["保存内存和恢复执行所需的状态<br/>包含 Python 对象、历史及引用关系"]
-    E --> F["sandbox 已暂停<br/>Python 不执行，也不处理请求"]
-    F --> G["平台恢复内存和运行现场"]
-    G --> H["原 Python 进程从暂停位置继续运行<br/>self.state 字典随内存恢复"]
-    H --> I["无需重跑 initialize 或 load_state<br/>无需重新从卷加载历史"]
-    I --> J["HTTP 服务恢复处理新请求"]
-    J --> K["浏览器打开或刷新页面<br/>loadState 请求 GET /state"]
-    K --> L["get_state 返回内存中的完整状态"]
-    L --> M["页面遍历全部 history<br/>重新显示聊天记录"]
-    M --> N["继续聊天：使用最近 5 轮上下文<br/>追加新问答并再次保存完整状态"]
+flowchart LR
+    A["调用模型并得到回答<br/>追加历史，更新计数和时间"] --> B["save_state<br/>完整状态成功写入卷"]
+    B --> C["平台冻结运行现场<br/>保存内存、对象及引用关系"]
+    C --> D["sandbox 已暂停<br/>Python 不执行，不处理请求"]
+```
+
+**阶段 2：恢复原运行现场**
+
+```mermaid
+flowchart LR
+    A["平台恢复<br/>内存和运行现场"] --> B["原 Python 进程继续运行<br/>self.state 随内存恢复"]
+    B --> C["不重跑 initialize / load_state<br/>不重新从卷加载历史"]
+    C --> D["HTTP 服务<br/>恢复处理新请求"]
+```
+
+**阶段 3：页面加载历史与继续聊天**
+
+```mermaid
+flowchart LR
+    A["浏览器打开或刷新<br/>loadState 请求 GET /state"] --> B["get_state 返回<br/>内存中的完整状态"]
+    B --> C["页面遍历全部 history<br/>重新显示聊天记录"]
+    C --> D["继续聊天，取最近 5 轮上下文<br/>追加新问答并保存完整状态"]
 ```
 
 #### 边界与注意事项
@@ -117,26 +129,37 @@ flowchart TD
 
 #### 重新启动流程图
 
+以下三个阶段按顺序衔接；阶段 1、3 从左向右阅读，阶段 2 展开文件读取的分支。
+
+**阶段 1：原进程退出与新进程启动**
+
+```mermaid
+flowchart LR
+    A["每轮聊天后<br/>完整状态成功写入卷"] --> B["原 Python 进程退出<br/>原 self.state 内存丢失"]
+    B --> C["启动新进程<br/>加载配置，执行 main"]
+    C --> D["创建状态存储、AI client 和 Agent<br/>self.state 为空，ready 为 false"]
+```
+
+**阶段 2：从文件重建内存状态**
+
 ```mermaid
 flowchart TD
-    A["原进程运行：每轮聊天后保存完整状态"] --> B["状态成功保存到持久化卷"]
-    B --> C["原 Python 进程退出<br/>原 self.state 内存丢失"]
-    C --> D["启动新 Python 进程<br/>加载配置并执行 main"]
-    D --> E["创建状态存储、AI client 和 Agent<br/>self.state 为空，ready 为 false"]
-    E --> F["initialize 调用 load_state"]
-    F --> G["读取挂载卷中的 AGENT_ID.json"]
-    G --> H{"文件读取和 JSON 解析结果"}
-    H -->|成功且结构符合预期| I["恢复 history、计数等状态<br/>更新内存中的 resumed_at"]
-    H -->|文件不存在| J["记录无历史状态日志<br/>创建空历史、零计数的默认状态"]
-    H -->|OSError 或 JSONDecodeError| K["记录加载失败警告<br/>创建默认状态"]
-    I --> L["将返回状态赋给 self.state<br/>设置 ready 为 true"]
-    J --> L
-    K --> L
-    L --> M["启动 HTTP 服务"]
-    M --> N["浏览器打开或刷新页面<br/>loadState 请求 GET /state"]
-    N --> O["get_state 返回新进程中的状态"]
-    O --> P["页面遍历 history<br/>显示已恢复的历史或空历史"]
-    P --> Q["继续聊天：使用内存状态<br/>追加新问答并保存到卷"]
+    A["initialize 调用 load_state<br/>读取卷中的 AGENT_ID.json"] --> B{"文件读取和 JSON 解析结果"}
+    B -->|成功且结构符合预期| C["恢复 history 和计数等状态<br/>更新内存中的 resumed_at"]
+    B -->|文件不存在| D["记录无历史状态日志<br/>创建空历史、零计数的默认状态"]
+    B -->|OSError / JSONDecodeError| E["记录加载失败警告<br/>创建默认状态"]
+    C --> F["将返回状态赋给 self.state<br/>设置 ready 为 true"]
+    D --> F
+    E --> F
+```
+
+**阶段 3：启动服务与页面展示**
+
+```mermaid
+flowchart LR
+    A["启动 HTTP 服务"] --> B["浏览器打开或刷新<br/>loadState 请求 GET /state"]
+    B --> C["get_state 返回新进程状态<br/>页面显示恢复的历史或空历史"]
+    C --> D["继续聊天，使用内存状态<br/>追加新问答并保存到卷"]
 ```
 
 #### 恢复前提与数据边界
@@ -156,11 +179,5 @@ flowchart TD
 | 状态文件缺失或不可读的影响 | 不是内存恢复路径的加载来源；但会影响后续持久化 | 文件不存在或指定读取/解析错误时使用默认状态并记录日志 |
 | 页面展示方式 | 新请求 `/state`，读取恢复后的内存 | 新请求 `/state`，读取从卷重建的内存 |
 | `resumed_at` 是否更新 | 单纯平台恢复不会触发应用更新 | 调用 `load_state()` 时更新 |
-
-仅凭页面显示完整历史，无法判断走了哪条路径，因为两种路径最终都通过 `/state` 返回内存状态。可结合本次恢复时间点的平台生命周期记录和应用日志判断：
-
-- 新出现 `[Volume] State recovered` 及 `Agent initialized`，说明应用重新初始化并成功从卷加载状态。
-- 新出现 `No prior state` 或 `State load failed`，随后出现 `Agent initialized`，说明应用执行了冷启动，但使用的是默认状态。
-- 平台显示已恢复内存快照，且应用没有重新产生初始化日志，与原进程继续运行的路径一致；单独缺少日志不能证明一定完成了内存恢复。
 
 **总结：暂停/恢复是“平台恢复原内存，原进程继续运行”；重新启动是“创建新进程，应用从卷重建内存状态”。两者之后都由浏览器通过 `/state` 获取并展示历史。**
