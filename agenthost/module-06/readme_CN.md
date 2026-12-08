@@ -14,6 +14,7 @@
   - **LangGraph** 在 Orchestrator 内协调任务，**OpenAI SDK** 通过已有 APIM 网关调用 Microsoft Foundry；
   - **Azure HorizonDB / PostgreSQL Flexible Server** 存储结构化数据和向量。
 - Agent 角色定义：
+
 | Agent | 职责 |
 |---|---|
 | Chat | 浏览器界面、Session 管理和文件上传 |
