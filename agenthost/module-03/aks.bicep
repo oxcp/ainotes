@@ -5,9 +5,11 @@
 //   - Azure Container Registry  : acragenthost<SN>      (image pull)
 //   - User-Assigned Managed Id  : id-agenthost-<SN>     (workload identity federation)
 //   - Azure Blob Storage        : stcagenthost<SN>      (cold state, container agent-state)
+//   - Shared VNet               : sboxvnet-<SN>/aks-subnet (Module 1 Blob Private Link/DNS)
 //   (APIM is consumed at runtime via Kubernetes secrets created by prepare-agent-sandbox.sh.)
 //
-// Creates: a baseline AKS cluster (OIDC + Workload Identity + Blob CSI driver),
+// Creates: a control-plane UAMI with VNet Network Contributor before the
+// baseline AKS cluster (OIDC + Workload Identity + Blob CSI driver),
 // AcrPull and Storage Blob Data Contributor for the kubelet identity, Storage
 // Blob Data Contributor for direct Blob SDK access by the application UAMI, and
 // a federated identity credential on that UAMI trusting the AKS OIDC issuer for
@@ -67,11 +69,33 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' existing = {
   name: storageAccountName
 }
 
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
+  name: 'sboxvnet-${deploymentSN}'
+}
+
+resource clusterIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${aksName}-control-plane'
+  location: location
+}
+
+resource networkRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(vnet.id, clusterIdentity.id, 'network-contributor')
+  scope: vnet
+  properties: {
+    principalId: clusterIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4d97b98b-1d4f-4787-a291-c67834d212e7')
+  }
+}
+
 resource aks 'Microsoft.ContainerService/managedClusters@2024-02-01' = {
   name: aksName
   location: location
   identity: {
-    type: 'SystemAssigned'
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${clusterIdentity.id}': {}
+    }
   }
   tags: {
     module: 'module-03'
@@ -80,9 +104,8 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-02-01' = {
   }
   properties: {
     kubernetesVersion: empty(kubernetesVersion) ? null : kubernetesVersion
-    // Explicit node resource group so the VMSS / VNet / NSG / Load Balancer are
-    // easy to find. (AKS puts ALL node infra here, NOT in this deployment's RG.)
-    nodeResourceGroup: 'rg-${aksName}-nodes'
+    // Node infrastructure is separate from the workshop's shared VNet.
+    nodeResourceGroup: '${resourceGroup().name}-aks-node-${deploymentSN}'
     dnsPrefix: aksName
     enableRBAC: true
     oidcIssuerProfile: {
@@ -111,14 +134,22 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-02-01' = {
         type: 'VirtualMachineScaleSets'
         enableAutoScaling: true
         nodeTaints: []
+        vnetSubnetID: '${vnet.id}/subnets/aks-subnet'
       }
     ]
     networkProfile: {
       networkPlugin: 'azure'
+      networkPluginMode: 'overlay'
       networkPolicy: 'azure'
+      podCidr: '10.42.0.0/16'
+      serviceCidr: '10.41.0.0/16'
+      dnsServiceIP: '10.41.0.10'
       loadBalancerSku: 'standard'
     }
   }
+  dependsOn: [
+    networkRole
+  ]
 }
 
 // Blob CSI mounts are performed by the node-side driver before the application

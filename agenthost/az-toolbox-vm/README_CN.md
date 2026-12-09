@@ -42,7 +42,9 @@
 | 组件 | 安装方式 |
 | --- | --- |
 | Azure CLI | 安装时 Microsoft APT 仓库中可用的最新稳定版；验证已安装的软件包与当前 APT 候选版本一致，并满足研讨会最低版本 2.80.0（并非固定安装版本） |
-| Bash、Git、curl、jq、OpenSSL、GNU timeout | Ubuntu 软件包；`timeout` 和 SHA-256 工具由 `coreutils` 提供 |
+| Bash、Git、curl、jq、OpenSSL、sed | Ubuntu 软件包；Module-06 可选准备脚本也需要 `sed` |
+| GNU timeout、realpath、sort、sha256sum | 通过 `coreutils` 显式安装；验证 GNU 实现及 Module-06 清理所需的 `realpath -m` 支持 |
+| GNU find | 通过 `findutils` 显式安装，安装程序重试时也会安装；验证 Module-06 清理使用的 GNU 实现 |
 | Bicep | 从 Module 01 起就需要；通过 `az bicep install --version v0.48.1` 安装到管理员用户的 Azure CLI 目录。使用 `az bicep version` 验证；研讨会统一基线 0.48.1 同时覆盖 Module-06 资源类型。 |
 | 独立 ACA 沙盒 CLI（`aca`） | 通过官方 `https://aka.ms/aca-cli-install` 安装程序安装到系统级 `/usr/local/bin`；跟随上游预览版发布锁定清单并验证归档 SHA-256；最低验证版本为 `1.0.0-preview.5` |
 | Azure Developer CLI（`azd`） | Microsoft 当前稳定版本 |
@@ -138,6 +140,8 @@ cloud-init status --wait
 /usr/local/bin/verify-tools.sh
 test -f /var/lib/toolbox-install-complete && echo "READY" || echo "NOT READY"
 ```
+
+统一验证脚本还会检查 `realpath -m`、GNU `find` / `sort` / `sha256sum` 及 `sed`，与统一先决条件检查器保持一致。缺少命令或兼容性检查失败时，安装程序不会写入成功标记。
 
 ### 2. 登录并检查研讨会先决条件
 

@@ -4,6 +4,7 @@
 targetScope = 'resourceGroup'
 
 param location string
+param vnetName string
 param storageAccountName string
 param apimName string
 param apimPublisherEmail string
@@ -111,6 +112,58 @@ resource stateContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   name: 'agent-state'
   properties: {
     publicAccess: 'None'
+  }
+}
+
+// Shared subnet configuration, including ACA delegation, is owned here.
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: vnetName
+  location: location
+  properties: {
+    addressSpace: {
+      addressPrefixes: [
+        '10.40.0.0/16'
+      ]
+    }
+    subnets: [
+      {
+        name: 'aks-subnet'
+        properties: {
+          addressPrefix: '10.40.16.0/20'
+        }
+      }
+      {
+        name: 'aca-subnet'
+        properties: {
+          addressPrefix: '10.40.32.0/23'
+          delegations: [
+            {
+              name: 'aca-environments'
+              properties: {
+                serviceName: 'Microsoft.App/environments'
+              }
+            }
+          ]
+        }
+      }
+      {
+        name: 'private-link-subnet'
+        properties: {
+          addressPrefix: '10.40.1.0/24'
+          privateEndpointNetworkPolicies: 'Disabled'
+        }
+      }
+    ]
+  }
+}
+
+module storagePrivateLink 'storage-private-link.bicep' = {
+  name: 'storage-private-link'
+  params: {
+    location: location
+    vnetId: vnet.id
+    privateEndpointSubnetId: '${vnet.id}/subnets/private-link-subnet'
+    storageAccountName: storage.name
   }
 }
 
@@ -401,6 +454,11 @@ resource foundryDefender 'Microsoft.CognitiveServices/accounts/defenderForAISett
 
 // ── Outputs ──────────────────────────────────────────────────────────────────
 output storageAccountName string = storage.name
+output vnetId string = vnet.id
+output aksSubnetId string = '${vnet.id}/subnets/aks-subnet'
+output acaSubnetId string = '${vnet.id}/subnets/aca-subnet'
+output blobPrivateEndpointId string = storagePrivateLink.outputs.privateEndpointId
+output blobPrivateDnsZoneId string = storagePrivateLink.outputs.privateDnsZoneId
 output apimServiceUrl string = 'https://${apim.properties.gatewayUrl}'
 output identityClientId string = identity.properties.clientId
 output keyVaultName string = keyVault.name

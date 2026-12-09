@@ -15,6 +15,8 @@ packages:
   - bash
   - openssl
   - coreutils
+  - findutils
+  - sed
   - tar
 
 write_files:
@@ -63,7 +65,10 @@ write_files:
 
       echo "=== Installing base packages ==="
       apt-get update
-      apt-get install -y ca-certificates apt-transport-https gnupg lsb-release git curl jq unzip bash openssl coreutils tar
+      apt-get install -y \
+          ca-certificates apt-transport-https gnupg lsb-release \
+          git curl jq unzip bash openssl \
+          coreutils findutils sed tar
 
       INSTALLER_DIR=/var/lib/toolbox-installers
       install -d -m 0700 "${INSTALLER_DIR}"

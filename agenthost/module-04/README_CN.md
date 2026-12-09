@@ -27,7 +27,13 @@
 > **注意：** 请从本模块的根目录（`agenthost/module-04/`）运行本 README 中的所有命令。
 
 1. 已部署 Module-01，并且资源组中存在 `deploymentSN` 标记。
-2. Module-03 中构建的智能体容器映像可供本模块复用。
+2. Module-01 ACR 中已有 `agent-host:${IMAGE_TAG:-latest}` 智能体镜像。如果跳过 Module-03，**部署智能体之前**从本模块运行以下命令；构建不需要 AKS：
+
+```bash
+bash ../module-03/build-container-image.sh
+```
+
+   如覆盖 `latest`，构建和部署时请使用相同的 `IMAGE_TAG`。
 3. 已安装 Azure CLI。
 4. 已安装并升级 Container Apps 扩展，且已启用预览支持：
 
@@ -88,115 +94,32 @@ Documentation:
 > [!important]
 > **如果 Module-01 中创建的 Storage account 禁用公共网络访问，那么在智能体能够读取或写入其持久化状态之前，ACA SandboxGroup 必须具有到 Blob endpoint 的专用网络连接。**
 
-为简化研讨会操作，我们复用 Module-03 中创建的 AKS 托管 VNet，不为本模块新建 VNet。
+Module-01 已创建共享 VNet `sboxvnet-<SN>` 内的子网 `aca-subnet`（`10.40.32.0/23`），将其委派给 `Microsoft.App/environments`，并为 Blob 添加了到该 VNet 的 Private Endpoint 及 DNS 连接。现在只需在刚才创建的 ACA SandboxGroup 中添加到 `aca-subnet` 的 VNet 连接。此处无需部署 AKS、委派子网、创建 VNet/子网或预配 Private Endpoint/DNS。
 
-Module-03 已将 AKS managed VNet 链接到 Blob Private DNS zone，并创建了 Blob Private Endpoint。我们在 Module-04 复用这个 Blob Private Endpoint。我们将在 AKS managed VNet 中为 ACA Sandboxes 创建一个新的专用子网，并将 SandboxGroup 连接到该子网：
-
-1. 在 Azure 门户中打开 **AKS node resource group**，然后选择 Module-03 使用的 AKS-managed VNet。
-2. 创建名为 `aca-subnet` 的新子网。使用空闲且不重叠的地址范围，并使其与 AKS node subnet 和 `snet-private-endpoints` 保持分离。
-
-![module-04-ACA-add-aca-subnet](../pic/module-04-ACA-add-aca-subnet.png)
-
-创建子网后，应在子网列表中看到 `aca-subnet`：
-![module-04-ACA-list-aca-subnet](../pic/module-04-ACA-list-aca-subnet.png)
-
-现在将子网 `aca-subnet` 委派给 Azure Container Apps，使其可供 Container Apps environment 使用。
-
-**运行委派：**
+1. 在**研讨会资源组**中验证 Module-01 已配置的委派。如果缺失，请先重新部署 Module-01。
 
 ```bash
 RESOURCE_GROUP="rg-agenthost-workshop"
 
-SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
-AKS_NAME="aks-agenthost-${SN}"
+SN=$(az group show --resource-group "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv | tr -d '\r\n')
+VNET_NAME="sboxvnet-${SN}"
 
-NODE_RESOURCE_GROUP=$(az aks show --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --query nodeResourceGroup --output tsv | tr -d "\r\n")
-
-VNET_NAME=$(az network vnet list --resource-group "$NODE_RESOURCE_GROUP" --query "[0].name" --output tsv | tr -d "\r\n")
-
-az network vnet subnet update \
-  --resource-group $NODE_RESOURCE_GROUP \
-  --vnet-name $VNET_NAME \
-  --name aca-subnet \
-  --delegations Microsoft.App/environments
-```
-
-**预期输出：**
-
-```json
-{
-  "addressPrefix": "10.225.1.0/24",
-  "defaultOutboundAccess": false,
-  "delegations": [
-    {
-      "actions": [
-        "Microsoft.Network/virtualNetworks/subnets/join/action"
-      ],
-      "etag": "<etag>",
-      "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
-      "name": "0",
-      "provisioningState": "Succeeded",
-      "resourceGroup": "<node-resource-group>",
-      "serviceName": "Microsoft.App/environments",
-      "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
-    }
-  ],
-  "etag": "<etag>",
-  "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet",
-  "name": "aca-subnet",
-  "privateEndpointNetworkPolicies": "Disabled",
-  "privateLinkServiceNetworkPolicies": "Enabled",
-  "provisioningState": "Succeeded",
-  "resourceGroup": "<node-resource-group>",
-  "type": "Microsoft.Network/virtualNetworks/subnets"
-}
-
-```
-
-验证是否已添加 `Microsoft.App/environments` 服务委派。输出中应包含：
-```
-"serviceName": "Microsoft.App/environments"
-```
-
-**检查委派：**
-
-```bash
 az network vnet subnet show \
-  --resource-group $NODE_RESOURCE_GROUP \
-  --vnet-name $VNET_NAME \
-  -n aca-subnet \
-  --query delegations
+  --resource-group "$RESOURCE_GROUP" \
+  --vnet-name "$VNET_NAME" \
+  --name aca-subnet \
+  --query 'delegations[].serviceName'
 ```
 
 **预期输出：**
 
 ```json
 [
-  {
-    "actions": [
-      "Microsoft.Network/virtualNetworks/subnets/join/action"
-    ],
-    "etag": "<etag>",
-    "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
-    "name": "0",
-    "provisioningState": "Succeeded",
-    "resourceGroup": "<node-resource-group>",
-    "serviceName": "Microsoft.App/environments",
-    "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
-  }
-]
-
-```
-输出必须包含：
-```json
-[
-  {
-    "serviceName": "Microsoft.App/environments"
-  }
+  "Microsoft.App/environments"
 ]
 ```
 
-3. 在 `https://sandboxes.azure.com/` 的 ACA Sandbox 门户中，打开研讨会 SandboxGroup，并将其连接到 AKS-managed VNet 和 `aca-subnet`。
+2. 在 `https://sandboxes.azure.com/` 的 ACA Sandbox 门户中，打开研讨会 SandboxGroup，并将其连接到研讨会资源组中的 `sboxvnet-<SN>` 和 `aca-subnet`。
 
 使用你的 Azure 标识登录 `https://sandboxes.azure.com/` 打开 ACA Sandbox 门户，并切换到你的 sandbox group：
 
@@ -206,14 +129,14 @@ az network vnet subnet show \
 
 ![module-04-ACA-vnet-connection-SG-to-blob](../pic/module-04-ACA-vnet-connection-SG-to-blob.png)
 
-4. 在创建或重启 sandbox 实例之前，确认 SandboxGroup 将 VNet 连接报告为就绪。
+3. 在创建或重启 sandbox 实例之前，确认 SandboxGroup 将 VNet 连接报告为就绪。
 
 创建连接后，应看到：
 
 ![module-04-ACA-vnet-connection-created](../pic/module-04-ACA-vnet-connection-created.png)
 
 > [!note]
-> - Private Endpoint 仍位于 `snet-private-endpoints` 中；ACA Sandboxes 在 `aca-subnet` 中运行，并通过共享 VNet 访问该 Private Endpoint。现有的 `privatelink.blob.core.windows.net` Private DNS zone link 会使标准 Blob 主机名解析为专用 IP。
+> - Module-01 的 Private Endpoint 仍位于 `private-link-subnet` 中；ACA Sandboxes 在 `aca-subnet` 中运行，并通过共享 VNet 访问该 Private Endpoint。现有的 `privatelink.blob.core.windows.net` Private DNS zone link 会使标准 Blob 主机名解析为专用 IP。
 > - Module-01 UAMI 仍需要 `Storage Blob Data Contributor`，以获得 Blob 数据平面授权。
 
 ## 为 sandbox 配置 Blob 卷
@@ -251,8 +174,6 @@ az network vnet subnet show \
 |---|---|---|
 | AGENT_ID | agent-host-on-aca | 逻辑智能体标识符。它还决定 Blob 状态文件名，即 `<AGENT_ID>.json`。 |
 <!-- | AGENT_STORAGE_ACCOUNT | stcagenthostf28a14 | 智能体用来在 Blob 中持久保存聊天状态的 Module-01 Storage account 名称。 | -->
-<!-- | FOUNDRY_PROJECT_ENDPOINT | `https://foundry-agenthost-f28a14.services.ai.azure.com/api/projects/maf-agent-prj` | 用于目录注册和项目范围智能体操作的 Foundry project endpoint。请在 Microsoft Foundry project Home page 中查找 project endpoint 值。 |
-| FOUNDRY_AGENT_NAME | agenthost-reflection-agent-on-aca | Foundry catalog 中显示的智能体名称。 | -->
 
 例如，如下所示配置 `AGENT_ID` 变量：
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png)
@@ -316,8 +237,7 @@ UI 顶部会出现一个超链接。单击该链接，在浏览器中打开智�
 
 ![module-04-agent-chat-portal](../pic/module-04-agent-chat-portal.png)
 
-<!-- 在 Microsoft Foundry project 门户中打开 Agent catalog。你应看到，在 ACA Sandbox 上运行的智能体已注册，并以 `Prompt` 类型显示：
-![module-04-agent-in-foundry-portal](../pic/module-04-agent-in-foundry-portal.png) -->
+智能体通过 APIM 调用模型，不会在 Foundry catalog 中注册 agent。
 
 进行几轮对话后，返回智能体 sandbox 控制台，验证聊天历史记录是否已正确保存。
 

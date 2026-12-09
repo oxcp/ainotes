@@ -104,6 +104,7 @@ echo "Submitting Bicep deployment agent-sandbox-lab; resource states will refres
     --parameters \
       location="$LOCATION" \
       clusterName="$CLUSTER_NAME" \
+      nodeResourceGroupName="$NODE_RESOURCE_GROUP" \
       kubernetesVersion="$KUBERNETES_VERSION" \
       nodePoolName="$NODEPOOL_NAME" \
       vmSize="$VM_SIZE" \

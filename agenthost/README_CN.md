@@ -50,11 +50,14 @@
 
 | 范围 | 要求 |
 |---|---|
-| 通用 / Module 01 | Linux/WSL、Bash 4+，Azure CLI 2.80.0+、有效 Azure 登录、研讨会部署所需的 26 项 ARM 操作权限、`git`、`curl`、`jq` 和 Bicep 0.48.1+。 |
+| 通用 / Module 01 | Linux/WSL、Bash 4+，Azure CLI 2.80.0+、有效 Azure 登录、所需的 26 项 ARM 操作权限、`git`、`curl`、`jq` 和 Bicep 0.48.1+。 |
 | Module 02 | Azure Developer CLI（`azd`）、有效 azd 登录、`microsoft.foundry` 扩展和 Foundry User 角色。 |
 | Module 03 | `kubectl`、ACR 远程生成/推送权限，以及支持 AKS Pod Sandboxing 的 Azure CLI。 |
-| Module 04 | Container Apps 预览扩展和 Container Apps SandboxGroup Data Owner 角色；复用 Module 03 的 ACR/镜像。 |
-| Module 06 | 复用前面模块已准备的工具，增加： `aca` CLI、ACA 认证、`openssl` 和 GNU coreutils 的 `timeout`。 |
+| Module 04 | Container Apps 扩展和 Container Apps SandboxGroup Data Owner 角色；复用 Module 03 的 ACR/镜像。 |
+| Module 06 | <ul><li>建议先完成 Modules 01 + Module 04。如果希望独立验证 Module 06，可借助 Module 06 备选脚本 `quick-prepare.sh` 创建所需基础设施、部署 SandboxGroup 并连接到 `aca-subnet`。</li><li>Azure CLI/Bicep、`jq`、`curl`，以及独立 `aca` CLI、ACA 认证、`openssl`、GNU coreutils 的 `timeout` / `realpath`（支持 `-m`）。</li><li>清理脚本还需 GNU `find`、`sort` 和 `sha256sum`。</li></ul> |
+
+> [!important]
+> Module 06 复用 Modules 01/04 的资源组、区域、存储账户、ACR、Foundry/APIM、UAMI 和 SandboxGroup；请保留资源组的 `deploymentSN` 标签。
 
 无论使用哪种环境，均需检查并满足研讨会执行的先决条件。按下文说明运行  `check-prerequisites.sh`，检查所需工具安装状态及其他先决条件。
 
@@ -73,7 +76,6 @@ curl -fsSL https://raw.githubusercontent.com/oxcp/ainotes/main/agenthost/check-p
 
 ```bash
 sed -i 's/\r$//' check-prerequisites.sh # 只在需要把 Windows CRLF (\r\n) 转成 Linux 的 LF (\n) 时运行
-chmod +x check-prerequisites.sh
 bash check-prerequisites.sh
 ```
 检查器按模块对结果进行分组，清晰标识已通过和未通过的要求，并为每个失败的检查提供修复参考链接。
@@ -87,25 +89,28 @@ bash check-prerequisites.sh
 ```text
 Agent Hosting on Azure Workshop - Prerequisite Check
 ------
-[01/19] Checking Azure CLI 2.80.0+...
-[02/19] Checking active Azure login...
-[03/19] Checking workshop deployment permissions...
-[04/19] Checking curl installation...
-[05/19] Checking jq installation...
-[06/19] Checking Bicep 0.48.1+...
-[07/19] Checking Azure Developer CLI installation...
-[08/19] Checking active azd login...
-[09/19] Checking Microsoft Foundry azd extension...
-[10/19] Checking Foundry User role...
-[11/19] Checking kubectl installation...
-[12/19] Checking ACR remote build permissions...
-[13/19] Checking Azure CLI support for AKS Pod Sandboxing...
-[14/19] Checking Container Apps preview extension...
-[15/19] Checking Container Apps SandboxGroup Data Owner role...
-[16/19] Checking independent ACA CLI...
-[17/19] Checking ACA authentication...
-[18/19] Checking OpenSSL installation...
-[19/19] Checking GNU timeout installation...
+[01/22] Checking Azure CLI 2.80.0+...
+[02/22] Checking active Azure login...
+[03/22] Checking workshop deployment permissions...
+[04/22] Checking curl installation...
+[05/22] Checking jq installation...
+[06/22] Checking Bicep 0.48.1+...
+[07/22] Checking Azure Developer CLI installation...
+[08/22] Checking active azd login...
+[09/22] Checking Microsoft Foundry azd extension...
+[10/22] Checking Foundry User role...
+[11/22] Checking kubectl installation...
+[12/22] Checking ACR remote build permissions...
+[13/22] Checking Azure CLI support for AKS Pod Sandboxing...
+[14/22] Checking Container Apps preview extension...
+[15/22] Checking Container Apps SandboxGroup Data Owner role...
+[16/22] Checking independent ACA CLI...
+[17/22] Checking ACA authentication...
+[18/22] Checking OpenSSL installation...
+[19/22] Checking GNU timeout installation...
+[20/22] Checking GNU realpath installation...
+[21/22] Checking cleanup filesystem utilities...
+[22/22] Checking sed for the optional preparation helper...
 
 Common prerequisites for all modules
 Prerequisite                             | Result     | Details
@@ -149,8 +154,11 @@ Independent ACA CLI                      | Pass       | aca 1.0.0-preview.5; req
 ACA authentication                       | Pass       | aca authentication is active; guest identity still needs separate configuration
 OpenSSL installed                        | Pass       | OpenSSL 3.0.0
 GNU timeout installed                    | Pass       | timeout (GNU coreutils) 9.4
+GNU realpath installed                   | Pass       | realpath (GNU coreutils) 9.4; -m supported
+Cleanup filesystem utilities             | Pass       | GNU find, sort and sha256sum are available
+sed for preparation helper               | Pass       | sed is available for optional quick-prepare.sh; kubectl is checked in Module 03
 
-Summary: 19 passed, 0 skipped, 0 failed
+Summary: 22 passed, 0 skipped, 0 failed
 Workshop readiness: Ready to start.
 Module 06: follow its guide to reuse earlier resources; this checker does not repeat resource discovery or permission checks for that module.
 Preflight does not verify secrets, model/Blob calls or live Agent health. Follow the Module 06 deployment and business-flow checks.
@@ -217,6 +225,10 @@ Fix suggestion:
 
 ## 研讨会结构
 
+模块 01 负责共享网络：`sboxvnet-<SN>`（`10.40.0.0/16`）、`aks-subnet`（`10.40.16.0/20`）、`aca-subnet`（`10.40.32.0/23`，已委派给 `Microsoft.App/environments`）和 `private-link-subnet`（`10.40.1.0/24`）。默认部署 Blob Private Endpoint 和 DNS，不改变 Storage 公共网络访问策略。模块 03 将两个 AKS 节点池放入 `aks-subnet`，节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`；模块 04 只将 SandboxGroup 连接到已委派的 `aca-subnet`。
+
+通过 `module-03/build-container-image.sh` 单独构建共享智能体镜像；AKS 准备脚本不再构建镜像。可以从模块 01 直接进入模块 04，无需 AKS：从 `module-04` 运行 `bash ../module-03/build-container-image.sh`，然后再部署智能体。AKS/ACA 应用通过 APIM 调用 Foundry 模型，不注册 Foundry agent。
+
 ```text
 agenthost/
 ├── .gitignore                   ← 研讨会目录的 Git 忽略规则
@@ -235,7 +247,7 @@ agenthost/
 │       └── verify-tools.sh      ← 验证工具版本和用户范围扩展
 ├── pic/                         ← 研讨会截图，包括 toolbox-vm-deployment.png
 ├── module-00/
-│   ├── .gitignore               ← 排除旧 index.html、slides/ 及 *notused* 文件
+│   ├── .gitignore               ← 排除旧网页入口/资源（index.html 跳转到 design.html）及 *notused* 文件
 │   ├── README.md                ← 体系结构决策、场景和解决方案比较
 │   ├── README_CN.md             ← 中文简介指南
 │   ├── design.html              ← 交互式研讨会设计幻灯片
@@ -247,7 +259,9 @@ agenthost/
 │   ├── README_CN.md             ← 中文基础设施设置指南
 │   ├── setup.sh                 ← 一步式包装器：运行 main.bicep 部署 (az deployment sub create)
 │   ├── main.bicep               ← 订阅范围的 Bicep 入口点
-│   └── core.bicep               ← 存储、APIM、标识、Foundry 项目、模型、Defender 和 AI Gateway
+│   ├── core.bicep               ← 共享 sboxvnet-<SN>/子网、Blob Private Link/DNS、Storage、APIM、标识和 Foundry 堆栈
+│   ├── deploy-storage-private-link.sh ← 在已有共享 VNet 中修复/重新应用 Blob Private Link
+│   └── storage-private-link.bicep ← 默认 Blob Private Endpoint 和 Private DNS 连接
 ├── module-02/
 │   ├── README.md                ← Foundry 托管智能体 azd 部署步骤
 │   ├── README_CN.md             ← 中文托管智能体部署指南
@@ -263,10 +277,9 @@ agenthost/
 │   ├── README.md                ← AKS + agent-sandbox 准备、部署、验证和体系结构说明
 │   ├── README_CN.md             ← 中文 AKS 沙盒指南
 │   ├── prepare-agent-sandbox.sh ← 准备 AKS、Kata 节点池、控制器、机密、Blob CSI 存储和 Sandbox 清单
-│   ├── aks.bicep                ← 基线 AKS、Blob CSI、Workload Identity 联合和应用程序 UAMI Blob RBAC
+│   ├── build-container-image.sh ← 独立 ACR 构建 agent-host:${IMAGE_TAG:-latest}；不依赖 AKS
+│   ├── aks.bicep                ← 共享 aks-subnet 中的 AKS CNI Overlay、控制平面 UAMI Network Contributor、Blob CSI 和 Workload Identity
 │   ├── aks-kubelet-rbac.bicep   ← AKS kubelet 标识的基于主体的 AcrPull 和 Blob CSI RBAC
-│   ├── deploy-storage-private-link.sh ← 可选包装器：为 AKS 专用访问部署 Blob Private Link
-│   ├── storage-private-link.bicep ← 用于 Blob Private Endpoint 和 Private DNS 接线的可选 Bicep 模板
 │   ├── agent-storage.yaml.example ← Blob CSI StorageClass、静态 PV 和 PVC 模板
 │   ├── agent-sandbox.yaml.example ← Sandbox、Workload Identity 服务帐户、卷装载和 Service 模板
 │   └── agent-src/               ← POC 智能体映像源代码（共享智能体映像的生成上下文）
@@ -288,10 +301,11 @@ agenthost/
 ├── module-05/
 │   ├── README.md                ← 总结与资源释放：方案比较、选型、成本优化、生产环境强化及资源释放说明
 │   ├── README_CN.md             ← 中文总结与资源释放指南
-│   └── cleanup.sh               ← 先清理 AKS VNet 内的 Private Endpoint/NIC，再删除 AKS、部署记录及研讨会资源组
+│   └── cleanup.sh               ← 清理运行时/网络资源、部署记录及研讨会资源组
 └── module-06/
     ├── readme.md                ← 多智能体业务场景：完整安装、部署、上传/向量化和聊天操作指南
     ├── readme_CN.md             ← 中文多智能体业务场景指南
+    ├── quick-prepare.sh         ← 准备 Module-01 基础设施、Module-04 SandboxGroup 及必需的 aca-subnet 连接
     ├── deploy.sh                ← 自动前置检查后直接部署、通用配置发现及阶段选择
     ├── deploy-storage.sh        ← 仅在 Module-01 已有存储中增量 ARM 预配私有 data 容器
     ├── deploy-models.sh         ← 部署 embedding 并扩展已有 APIM 路由；已有授权保持不变
@@ -311,17 +325,10 @@ agenthost/
     │   ├── cleanup-ownership.sh ← embedding/APIM 子资源归属记录与清理安全校验
     │   └── resolve-identity.sh  ← 为各阶段解析 Module-01 UAMI 标识
     ├── sample-data/             ← 实际业务样本，不进入 Agent 镜像
-    │   ├── 01_capgemini_consumer_trends_2025-pages-*.pdf ← Capgemini 报告，5 个分片
-    │   ├── 02_ryder_ecommerce_consumer_study_2025-pages-*.pdf ← Ryder 报告，5 个分片
-    │   ├── 03_customer_reviews-rows-*.csv ← 客户评论，21 个分片
-    │   ├── 04_financial_sample-rows-000001-000700.csv ← 财务数据，700 行
-    │   ├── manifest.json        ← 分片与原文件、页码/行号的对应清单；不是上传输入
-    │   ├── split_samples.py     ← 可选分片工具；依赖已安装的 agent-src 包
-    │   └── raw/                 ← 四份未拆分原件；不要与其分片在同一工作区重复上传
-    │       ├── 01_capgemini_consumer_trends_2025.pdf
-    │       ├── 02_ryder_ecommerce_consumer_study_2025.pdf
-    │       ├── 03_customer_reviews.csv
-    │       └── 04_financial_sample.csv
+    │   ├── 01_capgemini_consumer_trends_2025-pages-000001-000020.pdf ← Capgemini 报告，第 1–20 页
+    │   ├── 02_ryder_ecommerce_consumer_study_2025-pages-000001-000020.pdf ← Ryder 报告，第 1–20 页
+    │   ├── 03_customer_reviews-rows-000001-002000.csv ← 客户评论，第 1–2000 行
+    │   └── 04_financial_sample-rows-000001-000700.csv ← 财务数据，700 行
     └── agent-src/               ← 五个 Agent 共用的镜像构建上下文
         ├── README.md            ← 英文源码与运行说明
         ├── readme_CN.md         ← 中文源码与运行说明

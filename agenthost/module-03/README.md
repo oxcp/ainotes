@@ -21,6 +21,7 @@ This module **reuses the resources created by Module 1** instead of recreating t
 | User-Assigned Managed Identity | `id-agenthost-<SN>` | Workload Identity federation for pods |
 | Azure Blob Storage | `stcagenthost<SN>` | Agent state store (JSON per agent, container `agent-state`) |
 | API Management | `apim-agenthost-<SN>` | AI Gateway for model calls (`/foundry`) |
+| Shared VNet | `sboxvnet-<SN>` / `aks-subnet` | Both system and Kata node pools; Module 1 supplies Blob Private Endpoint and DNS |
 
 `<SN>` is the deployment suffix stored in the `deploymentSN` tag on the Module 1 resource group. `prepare-agent-sandbox.sh` reads it automatically.
 
@@ -38,10 +39,33 @@ This module **reuses the resources created by Module 1** instead of recreating t
 > **Run all commands in this README from the module root directory (`agenthost/module-03/`).**
 
 - **Module 1 deployed** (Blob, APIM, ACR, UAMI) — `deploymentSN` tag present on the RG
+- **Build the container image first:** run `bash build-container-image.sh` before AKS preparation or agent deployment. The preparation script does not build the image.
 - `az` and `kubectl` installed, with Azure CLI logged in (`az login`)
 - Azure CLI `2.80.0+` for AKS Pod Sandboxing support
 - Permission to create the AKS cluster, node pools, federated identity credential, and role assignments. Role assignment creation requires `Microsoft.Authorization/roleAssignments/write` (for example, **Owner**, or **Contributor** plus **Role Based Access Control Administrator**).
 - Permission to run an ACR quick build and push its result to the Module 1 ACR. **Contributor** on the registry is sufficient; custom roles must include the ACR build and image push actions.
+
+## Build the agent image (separate from AKS preparation)
+
+From this module, run:
+
+```bash
+bash build-container-image.sh
+```
+
+This builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no local Docker or AKS cluster is required. Set `IMAGE_TAG` consistently for the build and preparation if using a custom tag. `prepare-agent-sandbox.sh` **does not build images**.
+
+The helper uses its own absolute `agent-src/` build context and does not copy an application `.env`. Runtime settings are supplied through Kubernetes Secrets/environment variables (or ACA Sandbox environment variables).
+
+### Shared network and identity
+
+AKS uses **Azure CNI Overlay**: pod CIDR `10.42.0.0/16`, service CIDR `10.41.0.0/16`, and DNS service IP `10.41.0.10`. Node pools use Module 1's `sboxvnet-<SN>/aks-subnet` (`10.40.16.0/20`). The existing Azure network-policy setting (`networkPolicy: 'azure'`) is retained.
+
+The AKS node resource group is named `<RESOURCE_GROUP>-aks-node-<SN>`, for example `rg-agenthost-workshop-aks-node-abc123`. The shared VNet remains in the workshop resource group.
+
+> [!CAUTION]
+> An older AKS cluster created with an automatically managed VNet is not migrated in place by rerunning this module. Plan an intentional recreation or supported migration, including workload/state handling, before adopting the shared subnet.
+> The node resource group name can only be set when creating the cluster; an existing cluster must be recreated to adopt the new name.
 
 ---
 
@@ -52,8 +76,11 @@ This module **reuses the resources created by Module 1** instead of recreating t
 >
 > They are equivalent; **DO NOT** run both.
 
+> [!IMPORTANT]
+> **Build the container image before preparing AKS.** From this module's root directory, run the following in order. If the image was already built above, do not repeat the build. Use the same `IMAGE_TAG` for both scripts.
+
 ```bash
-cd agenthost/module-03
+bash build-container-image.sh
 bash prepare-agent-sandbox.sh
 ```
 
@@ -84,8 +111,8 @@ After `prepare-agent-sandbox.sh` completes, open the resource group in the Azure
 > [!note]
 > `prepare-agent-sandbox.sh` makes the following key changes:
 >
-> 1. Build the agent image in the existing ACR and push it as `agent-host:<IMAGE_TAG>`. The build runs in ACR, so no local Docker daemon is required.
-> 2. Create the AKS cluster with OIDC, Workload Identity, and the Blob CSI driver. Grant AcrPull to the kubelet identity and grant its node-side CSI driver access to the existing Storage account.
+> 1. Reuse the separately built `agent-host:<IMAGE_TAG>` image in the existing ACR.
+> 2. Create the AKS cluster with OIDC, Workload Identity, and the Blob CSI driver. A precreated control-plane UAMI receives **Network Contributor** on the shared VNet before cluster creation. Both system and Kata node pools use `sboxvnet-<SN>/aks-subnet`. The kubelet identity receives **AcrPull** and **Storage Blob Data Contributor**; the application UAMI uses Workload Identity for APIM model inference.
 > 3. Add an autoscaling Azure Linux node pool with `KataVmIsolation`. This provides the `kata-vm-isolation` runtime used to isolate the agent pod in a lightweight VM.
 > 4. Install the `agent-sandbox` CRD and controller, which manage Sandbox creation and lifecycle transitions such as running and suspended states.
 > 5. Create a StorageClass, static PV, and PVC for the existing `agent-state` container, then render `agent-sandbox.yaml` with the PVC mounted at `/app/app/data`. The script does not deploy the Sandbox.
@@ -99,8 +126,7 @@ After `prepare-agent-sandbox.sh` completes, open the resource group in the Azure
 
 **Next:**
 
-- If your Storage account has public network access disabled, continue to [Configure Blob Private Link](#configure-blob-private-link).
-- Otherwise, go directly to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
+- Module 1 already provisions Blob Private Link and DNS in the shared VNet. Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
 
 ---
 
@@ -127,6 +153,11 @@ IDENTITY_NAME="id-agenthost-${SN}"
 STORAGE_ACCOUNT="stcagenthost${SN}"
 APIM_NAME="apim-agenthost-${SN}"
 AKS_NAME="aks-agenthost-${SN}"
+VNET_NAME="sboxvnet-${SN}"
+AKS_SUBNET_ID=$(az network vnet subnet show \
+  --resource-group "$RESOURCE_GROUP" \
+  --vnet-name "$VNET_NAME" \
+  --name aks-subnet --query id --output tsv | tr -d "\r\n")
 NAMESPACE="agent"
 SERVICE_ACCOUNT="agent-sa"
 IMAGE_TAG="latest"
@@ -136,15 +167,7 @@ LLM_MODEL="gpt-5.4-mini"
 ### Step 2 — Build and push the image to the existing ACR
 
 ```bash
-cp agent-src/app/.env.example agent-src/app/.env
-sed -i "s|<SN>|${SN}|g" agent-src/app/.env
-
-# Build context is ./agent-src (app + Dockerfile + lifecycle hook).
-# ACR builds the image remotely and pushes it to this registry.
-az acr build \
-  --registry "$ACR_NAME" \
-  --image "agent-host:${IMAGE_TAG}" \
-  agent-src/
+IMAGE_TAG="$IMAGE_TAG" bash build-container-image.sh
 ```
 > **💡 Tip**
 >
@@ -156,6 +179,8 @@ az acr build \
 > - See its README for local-run and API details.
 
 ### Step 3 — Deploy the baseline AKS cluster (reusing Module 1 resources)
+
+`aks.bicep` first creates `aks-agenthost-<SN>-control-plane` and grants it Network Contributor on `sboxvnet-<SN>`, then creates AKS with that user-assigned control-plane identity. This is separate from the application UAMI and kubelet identity.
 
 ```bash
 az deployment group create \
@@ -188,6 +213,7 @@ else
     --cluster-name "$AKS_NAME" \
     --name "$KATA_NODEPOOL_NAME" \
     --mode User \
+    --vnet-subnet-id "$AKS_SUBNET_ID" \
     --node-vm-size "$KATA_NODE_VM_SIZE" \
     --node-count 1 \
     --enable-cluster-autoscaler \
@@ -285,93 +311,12 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 
 **Next:**
 
-- If your Storage account has public network access disabled, continue to [Configure Blob Private Link](#configure-blob-private-link).
-- Otherwise, go directly to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
+- Module 1 already provisions Blob Private Link and DNS in the shared VNet. Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
 
 </details>
 
 ---
-<a id="configure-blob-private-link"></a>
-
-## Configure Blob Private Link (required when your Storage account public network access is disabled)
-
-**This section is only required when the Module 1 Storage account has public network access disabled.**
-**Azure Policy may enforce this Storage account setting in your environment.**
-
-> [!tip]
->
-> To check whether public network access is disabled for your storage account, open the
-> storage account in the Azure portal and select **Networking**. The **Public network access**
-> setting shows its current status:
->![module-03-storageaccount-disable-public-network-access](../pic/module-03-storageaccount-disable-public-network-access.png)
-
-If your storage account has public network access disabled, the AKS-managed VNet needs private connectivity to the Blob endpoint before the agent can read or write its persisted state. 
-
-Run the following script to establish private connectivity between the AKS-managed VNet and the storage account:
-
-```bash
-bash deploy-storage-private-link.sh
-```
-
-The script may ask you to confirm that it detected the correct AKS-managed VNet:
-```
-    AKS vnetSubnetId is null (expected for AKS-managed VNet). Discovering VNet in node resource group...
-    No VNET_NAME input provided.
-    First VNet in rg-aks-agenthost-acf0a3-nodes: aks-vnet-39076840
-Continue with this VNet? [y/N]: y
-```
-Verify the VNet name in the **AKS node resource group**. If the detected VNet is correct, enter **y** to continue. Otherwise, enter **N** to stop the script, then rerun it with the VNet name specified explicitly:
-
-```bash
-VNET_NAME=<aks-vnet-name> bash deploy-storage-private-link.sh
-```
-
-For unattended execution, use `--yes` to skip this confirmation and accept the first VNet discovered in the AKS node resource group. This does not bypass other checks:
-
-```bash
-bash deploy-storage-private-link.sh --yes
-```
-
-> [!note]
-> `deploy-storage-private-link.sh` makes the following key changes:
->
-> 1. Create a dedicated Private Endpoint subnet in the AKS-managed VNet if it does not already exist. The script selects an available, non-overlapping `/24` address range and disables Private Endpoint network policies on the subnet.
-> 2. Create a Blob Private Endpoint for the existing Storage account, along with the `privatelink.blob.core.windows.net` Private DNS zone, VNet link, and DNS zone group.
-> 3. Route Blob CSI node traffic from the AKS VNet through the Private Endpoint. The CSI driver continues using the standard `https://<storage-account>.blob.core.windows.net` hostname, which Private DNS resolves to the private IP.
->
-> The VNet and subnet remain in the **AKS node resource group**. The Private Endpoint and Private DNS resources are created in the **workshop resource group**.
-
-
-**Expected output after `deploy-storage-private-link.sh` completes successfully:**
-
-```text
-    Auto-selected subnet prefix for snet-private-endpoints: 10.225.0.0/24
-==> Deploying Blob Private Link
-    Workshop RG : rg-agenthost-workshop
-    Node RG     : rg-aks-agenthost-acf0a3-nodes
-    VNet        : aks-vnet-39076840
-    PE subnet   : snet-private-endpoints (10.225.0.0/24)
-    Storage     : stcagenthostacf0a3
-A new Bicep release is available: v0.46.1. Upgrade now by running "az bicep upgrade".
-Name                         State      Timestamp                         Mode         ResourceGroup
----------------------------  ---------  --------------------------------  -----------  ---------------------
-storage-private-link-acf0a3  Succeeded  2026-09-05T16:49:31.354280+00:00  Incremental  rg-agenthost-workshop
-==> Blob Private Link deployed. Storage clients in the AKS VNet now resolve the Blob endpoint to the Private Endpoint IP.
-```
-In the Azure portal, open the storage account and confirm that the private endpoint was added:
-![module-03-blob-private-endpoint](../pic/module-03-blob-private-endpoint.png)
-
-> [!note]
-> The script creates the subnet in the AKS-managed VNet, then
-> deploys the Private Endpoint and Private DNS resources in the workshop
-> resource group `$RESOURCE_GROUP`.
-> 
-> The Blob CSI driver continues to use
-> `https://<storage-account>.blob.core.windows.net`; Private DNS resolves that
-> hostname to the Private Endpoint IP from inside the AKS VNet.
->
-> The script automatically selects an available `/24` CIDR block from the VNet address
-> space and creates a subnet for the private endpoint.
+Module 1 owns the shared network and Blob Private Link. Its normal Bicep deployment already creates the Private Endpoint and DNS resources; see [Module 1](../module-01/README.md#shared-networking-and-blob-private-link) for repair/reapply instructions. The Blob CSI driver continues to use the standard Blob hostname, resolved privately within `sboxvnet-<SN>`.
 
 ---
 <a id="deploy-agent-in-sandbox"></a>
@@ -799,10 +744,9 @@ https://github.com/user-attachments/assets/7dd698c4-7eb4-49f6-afea-3b413d69d991
 
 | File | Description |
 |---|---|
-| `prepare-agent-sandbox.sh` | Environment preparation: reads SN, reuses the Module 1 ACR/UAMI/Storage/APIM resources, builds the `agent-src/` image, provisions the baseline AKS cluster, enables AKS Pod Sandboxing, installs agent-sandbox, configures Blob CSI persistence, and renders the Sandbox manifest without deploying it. |
-| `aks.bicep` | Baseline AKS cluster definition. It enables Blob CSI, configures AcrPull and Blob data access for the kubelet identity, and creates the application UAMI federated credential. The AKS Pod Sandboxing node pool is added by `prepare-agent-sandbox.sh`. |
-| `deploy-storage-private-link.sh` | Optional post-AKS wrapper that discovers the AKS-managed VNet, creates a dedicated Private Endpoint subnet, and deploys the Blob Private Link Bicep template. |
-| `storage-private-link.bicep` | Optional Blob Private Endpoint, Private DNS zone, VNet link, and DNS zone group in the workshop resource group. |
+| `build-container-image.sh` | Builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no AKS dependency. |
+| `prepare-agent-sandbox.sh` | Prepares AKS in the shared VNet, Kata, agent-sandbox, Blob CSI, and the rendered Sandbox manifest; does not build the image or deploy the Sandbox. |
+| `aks.bicep` | Precreates a control-plane UAMI with Network Contributor on `sboxvnet-<SN>`, places the system pool in `aks-subnet`, enables Blob CSI, grants kubelet AcrPull/Storage Blob Data Contributor, and federates the application UAMI for APIM. Preparation adds the Kata pool in the same subnet. |
 | `agent-storage.yaml.example` | Template for the Blob CSI StorageClass, static PV, and namespace-scoped PVC backed by the existing `agent-state` container. |
 | `agent-storage.yaml` | Generated by `prepare-agent-sandbox.sh` with the Storage account, resource group, kubelet identity, and namespace values. |
 | `agent-sandbox.yaml.example` | Template manifest with placeholders for the ACR, image tag, namespace, and identity values. |

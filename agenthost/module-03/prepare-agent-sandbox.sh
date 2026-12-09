@@ -12,9 +12,12 @@
 # Usage: ./prepare-agent-sandbox.sh
 # Env overrides: RESOURCE_GROUP, LOCATION, NAMESPACE, SERVICE_ACCOUNT, IMAGE_TAG,
 #                KATA_NODEPOOL_NAME, KATA_NODE_VM_SIZE, AGENT_SANDBOX_VERSION
-# Prerequisites: Module 1 deployed; kubectl and az installed.
+# Prerequisites: Module 1 deployed; build-container-image.sh run; kubectl and az installed.
 
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
 RESOURCE_GROUP="${RESOURCE_GROUP:-rg-agenthost-workshop}"
 NAMESPACE="${NAMESPACE:-agent}"
@@ -22,16 +25,12 @@ SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-agent-sa}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 KATA_NODEPOOL_NAME="${KATA_NODEPOOL_NAME:-kata}"
 KATA_NODE_VM_SIZE="${KATA_NODE_VM_SIZE:-Standard_D4s_v7}"
-# LLM model deployment name. In foundry mode the persistent agent uses this model;
-# inference routes through APIM via the Module 1 Foundry AI Gateway connection.
+# Model inference routes through the Module 1 APIM AI gateway.
 LLM_MODEL="${LLM_MODEL:-gpt-5.4-mini}"
-# Foundry project (Module 1) — the persistent agent is created here, so it shows
-# up in the Foundry catalog. Endpoint format matches Module 1's output.
-# FOUNDRY_PROJECT_NAME="${FOUNDRY_PROJECT_NAME:-maf-agent-prj}"
 # Pick a released version from https://github.com/kubernetes-sigs/agent-sandbox/releases
 AGENT_SANDBOX_VERSION="${AGENT_SANDBOX_VERSION:-v0.5.2}"
 
-echo "==> [1/8] Retrieving deployment suffix (SN) from Module 1 resource group"
+echo "==> [1/7] Retrieving deployment suffix (SN) from Module 1 resource group"
 SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
 if [ -z "$SN" ]; then
   echo "ERROR: deploymentSN tag not found on $RESOURCE_GROUP. Deploy Module 1 first."
@@ -45,10 +44,6 @@ IDENTITY_NAME="id-agenthost-${SN}"
 STORAGE_ACCOUNT="stcagenthost${SN}"
 APIM_NAME="apim-agenthost-${SN}"
 AKS_NAME="aks-agenthost-${SN}"
-# Foundry account/project from Module 1. The project endpoint (same format as the
-# Module 1 output) is where the persistent agent is created -> Foundry catalog.
-# FOUNDRY_ACCOUNT="foundry-agenthost-${SN}"
-# FOUNDRY_PROJECT_ENDPOINT="${FOUNDRY_PROJECT_ENDPOINT:-https://${FOUNDRY_ACCOUNT}.services.ai.azure.com/api/projects/${FOUNDRY_PROJECT_NAME}}"
 LOCATION="${LOCATION:-$(az group show -g "$RESOURCE_GROUP" --query location -o tsv | tr -d "\r\n")}"
 # Region for the AKS cluster + its node resource group. The AKS resource is still
 # created INTO the Module 1 resource group ($RESOURCE_GROUP); only its region
@@ -56,17 +51,7 @@ LOCATION="${LOCATION:-$(az group show -g "$RESOURCE_GROUP" --query location -o t
 AKS_LOCATION="$LOCATION"
 echo "    ACR=$ACR_NAME  UAMI=$IDENTITY_NAME  Storage=$STORAGE_ACCOUNT  APIM=$APIM_NAME"
 
-echo "==> [2/8] Building and pushing the agent image to the EXISTING ACR"
-cp agent-src/app/.env.example agent-src/app/.env
-sed -i "s|<SN>|${SN}|g" agent-src/app/.env
-# Build remotely in ACR so the deployment does not require a local Docker daemon.
-# The build context contains the app, Dockerfile, and lifecycle hook.
-az acr build \
-  --registry "$ACR_NAME" \
-  --image "agent-host:${IMAGE_TAG}" \
-  agent-src/
-
-echo "==> [3/8] Deploying baseline AKS (reusing ACR/UAMI/Storage) via Bicep"
+echo "==> [2/7] Deploying baseline AKS (reusing ACR/UAMI/Storage/VNet) via Bicep"
 az deployment group create \
   --resource-group "$RESOURCE_GROUP" \
   --template-file aks.bicep \
@@ -81,7 +66,14 @@ az deployment group create \
       serviceAccountName="$SERVICE_ACCOUNT" \
   --output none
 
-echo "==> [4/8] Enabling AKS Pod Sandboxing on an Azure Linux node pool"
+AKS_SUBNET_ID=$(az network vnet subnet show \
+  --resource-group "$RESOURCE_GROUP" \
+  --vnet-name "sboxvnet-${SN}" \
+  --name aks-subnet \
+  --query id \
+  --output tsv | tr -d '\r\n')
+
+echo "==> [3/7] Enabling AKS Pod Sandboxing on an Azure Linux node pool"
 if az aks nodepool show --resource-group "$RESOURCE_GROUP" --cluster-name "$AKS_NAME" --name "$KATA_NODEPOOL_NAME" --output none 2>/dev/null; then
   echo "    Node pool $KATA_NODEPOOL_NAME already exists; reusing it"
 else
@@ -90,6 +82,7 @@ else
     --cluster-name "$AKS_NAME" \
     --name "$KATA_NODEPOOL_NAME" \
     --mode User \
+    --vnet-subnet-id "$AKS_SUBNET_ID" \
     --node-vm-size "$KATA_NODE_VM_SIZE" \
     --node-count 1 \
     --enable-cluster-autoscaler \
@@ -105,7 +98,7 @@ fi
 az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
 # kubectl get runtimeclass kata-vm-isolation >/dev/null
 
-echo "==> [5/8] Installing the agent-sandbox controller from release manifest ($AGENT_SANDBOX_VERSION)"
+echo "==> [4/7] Installing the agent-sandbox controller from release manifest ($AGENT_SANDBOX_VERSION)"
 # Install core + extensions in one collision-free manifest, as recommended by
 # the upstream project README/docs.
 AGENT_SANDBOX_MANIFEST_URL="https://github.com/kubernetes-sigs/agent-sandbox/releases/download/${AGENT_SANDBOX_VERSION}/sandbox-with-extensions.yaml"
@@ -114,10 +107,10 @@ kubectl apply -f "$AGENT_SANDBOX_MANIFEST_URL"
 kubectl wait --for=condition=Established crd/sandboxes.agents.x-k8s.io --timeout=2m
 kubectl wait --for=condition=Ready pod -l app=agent-sandbox-controller -n agent-sandbox-system --timeout=5m
 
-echo "==> [6/8] Creating namespace"
+echo "==> [5/7] Creating namespace"
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 
-echo "==> [7/8] Creating runtime secrets for APIM and the model"
+echo "==> [6/7] Creating runtime secrets for APIM and the model"
 APIM_GATEWAY_URL="https://${APIM_NAME}.azure-api.net/foundry"
 
 kubectl create secret generic agent-config \
@@ -127,9 +120,8 @@ kubectl create secret generic agent-config \
   --from-literal=apim-endpoint="$APIM_GATEWAY_URL" \
   --from-literal=llm-model="$LLM_MODEL" \
   --dry-run=client -o yaml | kubectl apply -f -
-# --from-literal=foundry-project-endpoint="$FOUNDRY_PROJECT_ENDPOINT" \
-  
-echo "==> [8/8] Configuring Blob CSI persistence and preparing the Sandbox manifest"
+
+echo "==> [7/7] Configuring Blob CSI persistence and preparing the Sandbox manifest"
 # The node-side Blob CSI driver authenticates with the kubelet identity. The
 # application UAMI remains dedicated to Foundry/APIM access inside the pod.
 KUBELET_CLIENT_ID=$(az aks show -g "$RESOURCE_GROUP" -n "$AKS_NAME" --query identityProfile.kubeletidentity.clientId -o tsv | tr -d "\r\n")

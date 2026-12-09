@@ -308,6 +308,7 @@ cp .env.example .env
 
 **在运行基础设施配置前，编辑 `.env`：**
 - 预配要求使用未占用的资源组，因此请选择新的 `RESOURCE_GROUP`,不要重复使用已包含其它资源的资源组
+- AKS 托管节点资源组默认使用 `rg-${CLUSTER_NAME}-nodes`（示例集群对应 `rg-aks-agent-sandbox-lab-nodes`），该资源组由 AKS 自动创建，不要提前创建。[AKS 重建脚本](scripts/rebuild-aks.sh) 会为替代集群使用配置的名称，并销毁原集群中的工作负载。
 - 默认 `LOCATION=eastus2`
 - `FOUNDRY_LOCATION` 和 `AMR_LOCATION` 分别独立默认使用 `westus3`；核查区域可用性及模型/版本/容量。
 - 节点数量、VM 大小、命名空间、预留数量、镜像仓库/标签和等待时间可配置；VNet 名称与第 3 节的地址规划由 Bicep 定义。

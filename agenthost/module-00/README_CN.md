@@ -259,6 +259,12 @@ flowchart TD
 
 解决方案 B **仅使用路径 1**。
 
+**共享基础设施：**模块 01 创建 `sboxvnet-<SN>`（`10.40.0.0/16`）、`aks-subnet`（`10.40.16.0/20`）、`aca-subnet`（`10.40.32.0/23`，已委派给 `Microsoft.App/environments`）和 `private-link-subnet`（`10.40.1.0/24`），默认部署 Blob Private Endpoint 和 Private DNS。Storage 公共网络访问策略保持不变。模块 03 将 AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`。
+
+模块 03 使用 Azure CNI Overlay（Pod 为 `10.42.0.0/16`、Service 为 `10.41.0.0/16`、DNS 为 `10.41.0.10`），系统和 Kata 节点池均位于 `aks-subnet`。预先创建的控制平面 UAMI 获得 VNet 上的 Network Contributor；kubelet 获得 AcrPull 和 Storage Blob Data Contributor；应用 UAMI 则通过 Workload Identity 访问 APIM。应用不注册 Foundry agent。
+
+准备 AKS 之前，先在模块 03 中通过 `build-container-image.sh` 单独构建镜像；`prepare-agent-sandbox.sh` 不再构建镜像。旧的自动 VNet AKS 群集需要有计划地重新创建/迁移，不能假定会就地转换。
+
 > [!tip]
 > **定位：** 同一套 AKS + agent-sandbox 堆栈通过其**高度可定制性**
 > 服务两类受众：
@@ -296,6 +302,8 @@ flowchart TD
 ### 解决方案 C — ACA Sandbox（ToC / ToB 长时间运行的智能体）
 
 解决方案 C **仅使用路径 1**。
+
+模块 04 复用模块 01 的 VNet、子网委派、Blob Private Endpoint 和 DNS。只需将 SandboxGroup 连接到已有的 `aca-subnet`，无需 AKS。如果跳过模块 03，请先从模块 04 运行 `bash ../module-03/build-container-image.sh`，在共享 ACR 中构建 `agent-host:${IMAGE_TAG:-latest}`。
 
 > [!important]
 > **注意：** Azure Container Apps Sandboxes 已**正式发布**。采用于生产工作负载前，请查看[功能文档](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)，了解区域可用性、配额、服务限制和 SLA 详细信息。

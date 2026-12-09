@@ -261,6 +261,12 @@ flowchart TD
 
 Solution B uses **Path 1 only**.
 
+**Shared infrastructure:** Module 01 creates `sboxvnet-<SN>` (`10.40.0.0/16`), `aks-subnet` (`10.40.16.0/20`), `aca-subnet` (`10.40.32.0/23`, delegated to `Microsoft.App/environments`), and `private-link-subnet` (`10.40.1.0/24`), with Blob Private Endpoint and Private DNS enabled by default. Storage public network access policy is unchanged. Module 03 names the AKS node resource group `<RESOURCE_GROUP>-aks-node-<SN>`.
+
+Module 03 uses Azure CNI Overlay (pods `10.42.0.0/16`, services `10.41.0.0/16`, DNS `10.41.0.10`) and places both system and Kata node pools in `aks-subnet`. A precreated control-plane UAMI receives Network Contributor on the VNet; kubelet receives AcrPull and Storage Blob Data Contributor, while the application UAMI uses Workload Identity for APIM. The app does not register a Foundry agent.
+
+Build the image separately with `build-container-image.sh` in Module 03 before AKS preparation; `prepare-agent-sandbox.sh` no longer builds it. Older auto-VNet AKS clusters require an intentional recreation/migration plan, not an assumed in-place conversion.
+
 > [!tip]
 > **Positioning:** The same AKS + agent-sandbox stack serves both audiences through
 > its **high customisability**:
@@ -298,6 +304,8 @@ flowchart TD
 ### Solution C — ACA Sandbox (ToC / ToB Long-Running Agents)
 
 Solution C uses **Path 1 only**.
+
+Module 04 reuses Module 01's VNet, subnet delegation, Blob Private Endpoint and DNS. Only connect the SandboxGroup to the existing `aca-subnet`; no AKS is required. If skipping Module 03, first run `bash ../module-03/build-container-image.sh` from Module 04. This builds `agent-host:${IMAGE_TAG:-latest}` in the shared ACR.
 
 > [!important]
 > **Note:** Azure Container Apps Sandboxes are **generally available**. Review the [feature documentation](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview) for regional availability, quotas, service limits, and SLA details before adopting for production workloads.

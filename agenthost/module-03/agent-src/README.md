@@ -9,7 +9,7 @@
 2. 通过 APIM 暴露的 `/openai/v1` Responses API 与后端模型对话
 3. 通过挂载的 Blob volume 持久化对话状态，并在重启后恢复历史
 
-同时，应用会在 Foundry project 中创建或复用一个**持久 agent**，因此该 agent 可以在 Foundry catalog 中被看到和管理。
+应用只通过 APIM 调用后端 Foundry 模型，不创建或注册 Foundry agent，也不需要项目端点或 agent 名称配置。
 
 ## 核心特性
 
@@ -17,7 +17,6 @@
 |---|---|
 | **网页聊天 UI** | `portal.html` + `/` 根路径 |
 | **后端 AI 对话** | `ReflectionAgent` 调 `FoundryResponsesClient.reflect()` |
-| **Foundry catalog 可见** | 启动时使用 `azure-ai-projects` 在 `FOUNDRY_PROJECT_ENDPOINT` 中创建或复用 `FOUNDRY_AGENT_NAME` |
 | **模型经 APIM** | `AGENT_APIM_ENDPOINT` + `/openai/v1`，使用 Responses API |
 | **Microsoft Agent Framework** | `agent_framework.Agent` + `OpenAIChatClient`（Responses API 路径） |
 | **Azure OpenAI SDK** | `AsyncOpenAI` 作为底层客户端，通过 APIM 调用 OpenAI-compatible 接口 |
@@ -32,7 +31,6 @@
 
 - 读取 `app/.env`（仅在环境变量未设置时作为默认值）
 - 初始化挂载目录上的文件状态存储
-- 连接 Foundry project，创建或复用一个持久 agent
 - 构建指向 APIM `/openai/v1` 的 Responses client
 - 从挂载目录恢复此前的聊天历史
 - 启动 HTTP 服务和网页聊天界面
@@ -62,7 +60,7 @@ agent-src/
 │   ├── .env             # 本地运行配置
 │   └── .env.example     # 配置模板
 ├── Dockerfile           # 构建容器镜像（build context = agent-src/）
-├── requirements.txt     # agent-framework-openai + azure-ai-projects
+├── requirements.txt     # Agent Framework、OpenAI 与 Azure 身份认证依赖
 ├── lifecycle-hook.sh    # 预留的 preStop 钩子
 ├── .dockerignore
 └── README.md            # 本文档
@@ -88,7 +86,7 @@ python -m venv .venv
 . .venv/Scripts/Activate.ps1
 pip install -r requirements.txt
 
-# 使用本地可写目录保存状态；不配置 Foundry/APIM 时模型响应会被模拟
+# 使用本地可写目录保存状态；不配置 APIM 时模型响应会被模拟
 $env:STATE_MOUNT_PATH="$PWD/data"
 # 应用会降级为模拟响应，便于本地验证 UI 与 API。
 $env:AGENT_RUN_DEMO="true"
@@ -106,16 +104,16 @@ curl.exe -X POST http://localhost:8080/reflect `
 
 浏览器访问：http://localhost:8080/
 
-如果未配置 APIM 或 Foundry，返回结果可能是模拟响应；这是预期行为。
+如果未配置 APIM，返回结果可能是模拟响应；这是预期行为。
 
 ---
 
-## 场景 2 — 本地连接 Foundry 与 APIM
+## 场景 2 — 本地通过 APIM 调用 Foundry 模型
 
 如果要在本地走真实 Azure 路径，需要满足以下条件：
 
 1. 已执行 `az login`
-2. 当前身份对 Foundry project 有权限（至少能列出 / 创建 agent）
+2. APIM 自身的托管身份有权调用后端 Foundry 模型；本地调用方无需管理 Foundry agent
 3. `STATE_MOUNT_PATH` 指向本地可写目录
 4. APIM 网关允许该身份的 Bearer token 通过
 
@@ -123,8 +121,6 @@ curl.exe -X POST http://localhost:8080/reflect `
 
 ```env
 STATE_MOUNT_PATH=./data
-FOUNDRY_PROJECT_ENDPOINT=https://foundry-agenthost-<SN>.services.ai.azure.com/api/projects/maf-agent-prj
-FOUNDRY_AGENT_NAME=agenthost-reflection-agent
 AGENT_APIM_ENDPOINT=https://apim-agenthost-<SN>.azure-api.net/foundry
 LLM_MODEL=gpt-5.4-mini
 LLM_TOKEN_SCOPE=https://ai.azure.com/.default
@@ -138,7 +134,7 @@ python -m app.main
 
 启动成功后：
 
-- Foundry catalog 中可以看到 `FOUNDRY_AGENT_NAME`
+- 模型请求通过 APIM 转发到 Foundry，不注册 Foundry agent
 - 聊天历史会写入 `<STATE_MOUNT_PATH>/<AGENT_ID>.json`
 - 再次启动时会自动恢复历史
 
@@ -147,32 +143,31 @@ python -m app.main
 ## 场景 3 — 构建镜像并推送到 Module 1 的 ACR
 
 ```bash
-RESOURCE_GROUP="rg-agenthost-workshop"
-SN=$(az group show -g "$RESOURCE_GROUP" --query "tags.deploymentSN" -o tsv)
-ACR_NAME="acragenthost${SN}"
-
-az acr login --name "$ACR_NAME"
-docker build -t "${ACR_NAME}.azurecr.io/agent-host:poc-v1" agent-src/
-docker push "${ACR_NAME}.azurecr.io/agent-host:poc-v1"
+# 从 module-03 目录运行；远程构建，不需要 AKS 或本地 Docker
+IMAGE_TAG=poc-v1 bash build-container-image.sh
 ```
+
+脚本使用绝对 `agent-src/` 构建上下文，不复制应用 `.env`；运行时配置由 Secret/环境变量注入。默认镜像标签为 `latest`。
 
 ---
 
 ## 场景 4 — 部署到 AKS（通过 agent-sandbox.yaml）
 
-最简单的方式是继续使用 Module 3 的一键脚本：
+先单独构建镜像，再运行 Module 3 的准备脚本并部署：
 
 ```bash
-cd module-03
+cd agenthost/module-03
+IMAGE_TAG=poc-v1 bash build-container-image.sh
 IMAGE_TAG=poc-v1 bash prepare-agent-sandbox.sh
+kubectl apply -f agent-sandbox.yaml
 ```
 
 脚本会完成：
 
-- 构建并推送 `agent-src/` 镜像
+- 准备使用模块 1 共享 `sboxvnet-<SN>/aks-subnet` 的 AKS 和 Kata 节点池（不构建镜像）
 - 安装 agent-sandbox controller
 - 创建运行时所需的 Kubernetes Secret（如 `agent-config`）
-- 生成并应用 `agent-sandbox.yaml`
+- 生成 `agent-sandbox.yaml`，由上方 `kubectl apply` 单独部署
 
 部署后验证：
 
@@ -237,14 +232,7 @@ curl -X POST http://localhost:8080/reflect \
 应用本身不再调用 Blob SDK，也不需要 Blob 数据面凭据。AKS Blob CSI
 配置负责挂载和身份验证；容器内运行用户需要对 `STATE_MOUNT_PATH` 具备读写权限。
 
-### 对 Foundry project
-
-用于：
-
-- 列出已有 agent
-- 创建新的持久 agent
-
-需要对 Foundry project 具备相应权限。
+应用不执行 Foundry project 的 agent 管理操作。模块 1 中的 Foundry 项目和模型继续作为 APIM 的推理后端。
 
 ### 对 APIM `/openai/v1`
 
@@ -271,8 +259,6 @@ https://ai.azure.com/.default
 |---|---|---|
 | `AGENT_ID` | `agent-poc-001` | Agent 唯一标识，也决定状态文件名 |
 | `STATE_MOUNT_PATH` | `/app/app/data` | Blob volume 在容器内的挂载路径 |
-| `FOUNDRY_PROJECT_ENDPOINT` | 空 | Foundry project endpoint |
-| `FOUNDRY_AGENT_NAME` | `agenthost-reflection-agent` | Foundry catalog 中创建 / 复用的 agent 名称 |
 | `AGENT_APIM_ENDPOINT` | 空 | APIM 基础地址；代码自动追加 `/openai/v1` |
 | `LLM_MODEL` | `gpt-5.4-mini` | 模型部署名 |
 | `LLM_TOKEN_SCOPE` | `https://ai.azure.com/.default` | 获取 Bearer token 时使用的 scope |
@@ -289,7 +275,6 @@ https://ai.azure.com/.default
 |---|---|
 | `[Volume] Save failed ...` | 挂载目录不存在、只读或容器用户没有写权限 |
 | `[Volume] No prior state ...` | 这是首次运行或对应的 `<AGENT_ID>.json` 还不存在 |
-| `[Foundry] Catalog registration failed ...` | Foundry project endpoint 错误，或身份无 agent 管理权限 |
 | `[AI] No APIM base_url` | 未设置 `AGENT_APIM_ENDPOINT`，会降级为模拟响应 |
 | `[AI] Request failed: 401 ...` | APIM 鉴权失败；检查 token scope、UAMI 权限、APIM validate-jwt 配置 |
 | 重启后历史未恢复 | 检查 `STATE_MOUNT_PATH`、volume mount 和 `AGENT_ID` 是否稳定一致 |

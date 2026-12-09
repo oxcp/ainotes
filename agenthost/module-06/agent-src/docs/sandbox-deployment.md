@@ -53,11 +53,12 @@ Python examples below assume the module virtual environment is activated (`pytho
 
 ## Images
 
-The workshop reference is [Module-03's build step](../../../module-03/prepare-agent-sandbox.sh):
+The workshop reference is [Module-03's standalone build helper](../../../module-03/build-container-image.sh):
 `az acr build` runs a quick build through ACR Tasks in the existing Module-01 registry.
 [Module-04](../../../module-04/sandbox-deploy.sh) reuses that published image; it does not define a named
 persistent Task. Module-06 follows the same quick-build pattern for its five images.
 This is not `az acr task run --name ...`; no persistent Task is created, modified or assumed.
+Module-03's `prepare-agent-sandbox.sh` prepares AKS only; it no longer builds the image. The standalone helper can also be used before Module-04 without deploying AKS.
 
 Run from `agent-src` with Azure CLI installed, logged in and targeting the intended subscription.
 The existing ACR must permit ACR Tasks and the caller must be authorized to build/publish images.

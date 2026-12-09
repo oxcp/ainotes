@@ -21,6 +21,7 @@
 | 用户分配的托管标识 | `id-agenthost-<SN>` | Pod 的 Workload Identity 联合 |
 | Azure Blob Storage | `stcagenthost<SN>` | Agent 状态存储（每个 Agent 一个 JSON，容器 `agent-state`） |
 | API Management | `apim-agenthost-<SN>` | 模型调用的 AI 网关 (`/foundry`) |
+| 共享 VNet | `sboxvnet-<SN>` / `aks-subnet` | 系统及 Kata 节点池共用；模块 1 提供 Blob Private Endpoint 和 DNS |
 
 `<SN>` 是存储在模块 1 资源组的 `deploymentSN` 标记中的部署后缀。`prepare-agent-sandbox.sh` 会自动读取它。
 
@@ -38,10 +39,33 @@
 > **请从模块根目录 (`agenthost/module-03/`) 运行本 README 中的所有命令。**
 
 - **已部署模块 1**（Blob、APIM、ACR、UAMI）— RG 中存在 `deploymentSN` 标记
+- **先构建容器镜像：** 准备 AKS 或部署 Agent 之前，运行 `bash build-container-image.sh`。准备脚本不会构建镜像。
 - 已安装 `az` 和 `kubectl`，且已登录 Azure CLI (`az login`)
 - Azure CLI `2.80.0+`，以支持 AKS Pod Sandboxing
 - 有权创建 AKS 群集、节点池、联合标识凭据和角色分配。创建角色分配需要 `Microsoft.Authorization/roleAssignments/write`（例如 **Owner**，或 **Contributor** 加 **Role Based Access Control Administrator**）。
 - 有权运行 ACR 快速生成，并将结果推送到模块 1 的 ACR。在注册表上拥有 **Contributor** 即可；自定义角色必须包括 ACR 生成和映像推送操作。
+
+## 构建 Agent 镜像（独立于 AKS 准备）
+
+从本模块运行：
+
+```bash
+bash build-container-image.sh
+```
+
+此脚本在模块 1 的 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`；无需本地 Docker 或 AKS 群集。使用自定义标签时，请为构建和准备步骤设置一致的 `IMAGE_TAG`。`prepare-agent-sandbox.sh` **不再构建镜像**。
+
+辅助脚本使用自身的绝对 `agent-src/` 构建上下文，不复制应用 `.env`。运行配置通过 Kubernetes Secret/环境变量（或 ACA Sandbox 环境变量）提供。
+
+### 共享网络与身份
+
+AKS 使用 **Azure CNI Overlay**：Pod CIDR 为 `10.42.0.0/16`，Service CIDR 为 `10.41.0.0/16`，DNS Service IP 为 `10.41.0.10`。节点池使用模块 1 的 `sboxvnet-<SN>/aks-subnet`（`10.40.16.0/20`）。保留现有 Azure 网络策略设置（`networkPolicy: 'azure'`）。
+
+AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`，例如 `rg-agenthost-workshop-aks-node-abc123`。共享 VNet 仍位于研讨会资源组中。
+
+> [!CAUTION]
+> 对于以前使用自动托管 VNet 创建的 AKS 群集，重新运行本模块不会执行就地网络迁移。采用共享子网之前，请有计划地重新创建群集或执行受支持的迁移，并安排工作负载及状态处理。
+> 节点资源组名称只能在创建群集时设置；已有群集需重新创建才能采用新名称。
 
 ---
 
@@ -52,8 +76,11 @@
 >
 > 两者等效；**请勿**同时运行。
 
+> [!IMPORTANT]
+> **准备 AKS 之前必须先构建容器镜像。** 从本模块根目录依次执行以下命令；如果上面已完成镜像构建，无需重复构建。两个脚本请使用相同的 `IMAGE_TAG`。
+
 ```bash
-cd agenthost/module-03
+bash build-container-image.sh
 bash prepare-agent-sandbox.sh
 ```
 
@@ -84,8 +111,8 @@ bash prepare-agent-sandbox.sh
 > [!note]
 > `prepare-agent-sandbox.sh` 会进行以下关键更改：
 >
-> 1. 在现有 ACR 中生成 Agent 映像，并将其作为 `agent-host:<IMAGE_TAG>` 推送。生成在 ACR 中运行，因此不需要本地 Docker 守护程序。
-> 2. 创建启用了 OIDC、Workload Identity 和 Blob CSI 驱动程序的 AKS 群集。向 kubelet 标识授予 AcrPull，并授予其节点侧 CSI 驱动程序访问现有 Storage 帐户的权限。
+> 1. 复用已单独构建到现有 ACR 的 `agent-host:<IMAGE_TAG>` 镜像。
+> 2. 创建启用了 OIDC、Workload Identity 和 Blob CSI 驱动程序的 AKS 群集。预先创建控制平面 UAMI，并在创建群集前授予其共享 VNet 上的 **Network Contributor**。系统和 Kata 节点池均使用 `sboxvnet-<SN>/aks-subnet`。kubelet 标识获得 **AcrPull** 和 **Storage Blob Data Contributor**；应用 UAMI 仍通过 Workload Identity 访问 APIM 进行模型推理。
 > 3. 添加启用了自动缩放且使用 `KataVmIsolation` 的 Azure Linux 节点池。这会提供用于在轻量级 VM 中隔离 Agent Pod 的 `kata-vm-isolation` 运行时。
 > 4. 安装 `agent-sandbox` CRD 和控制器，它们管理 Sandbox 的创建和生命周期转换，例如运行和挂起状态。
 > 5. 为现有 `agent-state` 容器创建 StorageClass、静态 PV 和 PVC，然后呈现 `agent-sandbox.yaml`，其中 PVC 挂载在 `/app/app/data`。该脚本不会部署 Sandbox。
@@ -99,8 +126,7 @@ bash prepare-agent-sandbox.sh
 
 **下一步：**
 
-- 如果 Storage 帐户已禁用公共网络访问，请继续前往[配置 Blob Private Link](#configure-blob-private-link)。
-- 否则，直接前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
+- 模块 1 已在共享 VNet 中部署 Blob Private Link 和 DNS。继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
 
 ---
 
@@ -126,6 +152,11 @@ IDENTITY_NAME="id-agenthost-${SN}"
 STORAGE_ACCOUNT="stcagenthost${SN}"
 APIM_NAME="apim-agenthost-${SN}"
 AKS_NAME="aks-agenthost-${SN}"
+VNET_NAME="sboxvnet-${SN}"
+AKS_SUBNET_ID=$(az network vnet subnet show \
+  --resource-group "$RESOURCE_GROUP" \
+  --vnet-name "$VNET_NAME" \
+  --name aks-subnet --query id --output tsv | tr -d "\r\n")
 NAMESPACE="agent"
 SERVICE_ACCOUNT="agent-sa"
 IMAGE_TAG="latest"
@@ -135,15 +166,7 @@ LLM_MODEL="gpt-5.4-mini"
 ### 步骤 2 — 生成映像并将其推送到现有 ACR
 
 ```bash
-cp agent-src/app/.env.example agent-src/app/.env
-sed -i "s|<SN>|${SN}|g" agent-src/app/.env
-
-# Build context is ./agent-src (app + Dockerfile + lifecycle hook).
-# ACR builds the image remotely and pushes it to this registry.
-az acr build \
-  --registry "$ACR_NAME" \
-  --image "agent-host:${IMAGE_TAG}" \
-  agent-src/
+IMAGE_TAG="$IMAGE_TAG" bash build-container-image.sh
 ```
 > **💡 提示**
 >
@@ -155,6 +178,8 @@ az acr build \
 > - 有关本地运行和 API 的详细信息，请参阅其 README。
 
 ### 步骤 3 — 部署基线 AKS 群集（重用模块 1 资源）
+
+`aks.bicep` 首先创建 `aks-agenthost-<SN>-control-plane` 并授予其 `sboxvnet-<SN>` 上的 Network Contributor，然后使用该用户分配的控制平面身份创建 AKS。这与应用 UAMI 及 kubelet 身份相互独立。
 
 ```bash
 az deployment group create \
@@ -187,6 +212,7 @@ else
     --cluster-name "$AKS_NAME" \
     --name "$KATA_NODEPOOL_NAME" \
     --mode User \
+    --vnet-subnet-id "$AKS_SUBNET_ID" \
     --node-vm-size "$KATA_NODE_VM_SIZE" \
     --node-count 1 \
     --enable-cluster-autoscaler \
@@ -284,92 +310,12 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 
 **下一步：**
 
-- 如果 Storage 帐户已禁用公共网络访问，请继续前往[配置 Blob Private Link](#configure-blob-private-link)。
-- 否则，直接前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
+- 模块 1 已在共享 VNet 中部署 Blob Private Link 和 DNS。继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
 
 </details>
 
 ---
-<a id="configure-blob-private-link"></a>
-
-## 配置 Blob Private Link（当 Storage 帐户公共网络访问被禁用时需要）
-
-**仅当模块 1 Storage 帐户已禁用公共网络访问时，才需要此部分。**
-**Azure Policy 可能会在你的环境中强制执行此 Storage 帐户设置。**
-
-> [!tip]
->
-> 若要检查 Storage 帐户是否已禁用公共网络访问，请在 Azure 门户中打开
-> Storage 帐户并选择 **Networking**。**Public network access**
-> 设置会显示其当前状态：
->![module-03-storageaccount-disable-public-network-access](../pic/module-03-storageaccount-disable-public-network-access.png)
-
-如果 Storage 帐户已禁用公共网络访问，则在 Agent 可以读取或写入其持久化状态之前，AKS 托管 VNet 需要与 Blob 终结点建立专用连接。
-
-运行以下脚本，在 AKS 托管 VNet 和 Storage 帐户之间建立专用连接：
-
-```bash
-bash deploy-storage-private-link.sh
-```
-
-该脚本可能会要求你确认它是否检测到正确的 AKS 托管 VNet：
-```
-    AKS vnetSubnetId is null (expected for AKS-managed VNet). Discovering VNet in node resource group...
-    No VNET_NAME input provided.
-    First VNet in rg-aks-agenthost-acf0a3-nodes: aks-vnet-39076840
-Continue with this VNet? [y/N]: y
-```
-在 **AKS 节点资源组**中验证 VNet 名称。如果检测到的 VNet 正确，请输入 **y** 继续。否则，输入 **N** 停止脚本，然后再次运行脚本并显式指定 VNet 名称：
-
-```bash
-VNET_NAME=<aks-vnet-name> bash deploy-storage-private-link.sh
-```
-
-无人值守执行时，可以使用 `--yes` 跳过此确认，接受在 AKS 节点资源组中发现的第一个 VNet。该参数不会跳过其他检查：
-
-```bash
-bash deploy-storage-private-link.sh --yes
-```
-
-> [!note]
-> `deploy-storage-private-link.sh` 会进行以下关键更改：
->
-> 1. 如果 AKS 托管 VNet 中还没有专用 Private Endpoint 子网，则创建一个。该脚本选择可用且不重叠的 `/24` 地址范围，并在该子网上禁用 Private Endpoint 网络策略。
-> 2. 为现有 Storage 帐户创建 Blob Private Endpoint，以及 `privatelink.blob.core.windows.net` Private DNS 区域、VNet 链接和 DNS 区域组。
-> 3. 将来自 AKS VNet 的 Blob CSI 节点流量通过 Private Endpoint 路由。CSI 驱动程序继续使用标准 `https://<storage-account>.blob.core.windows.net` 主机名，该主机名通过 Private DNS 解析为专用 IP。
->
-> VNet 和子网保留在 **AKS 节点资源组**中。Private Endpoint 和 Private DNS 资源创建在**研讨会资源组**中。
-
-
-**`deploy-storage-private-link.sh` 成功完成后的预期输出：**
-
-```text
-    Auto-selected subnet prefix for snet-private-endpoints: 10.225.0.0/24
-==> Deploying Blob Private Link
-    Workshop RG : rg-agenthost-workshop
-    Node RG     : rg-aks-agenthost-acf0a3-nodes
-    VNet        : aks-vnet-39076840
-    PE subnet   : snet-private-endpoints (10.225.0.0/24)
-    Storage     : stcagenthostacf0a3
-A new Bicep release is available: v0.46.1. Upgrade now by running "az bicep upgrade".
-Name                         State      Timestamp                         Mode         ResourceGroup
----------------------------  ---------  --------------------------------  -----------  ---------------------
-storage-private-link-acf0a3  Succeeded  2026-09-05T16:49:31.354280+00:00  Incremental  rg-agenthost-workshop
-==> Blob Private Link deployed. Storage clients in the AKS VNet now resolve the Blob endpoint to the Private Endpoint IP.
-```
-在 Azure 门户中打开 Storage 帐户，并确认已添加 Private Endpoint：
-![module-03-blob-private-endpoint](../pic/module-03-blob-private-endpoint.png)
-
-> [!note]
-> 该脚本在 AKS 托管 VNet 中创建子网，然后
-> 在研讨会资源组 `$RESOURCE_GROUP` 中部署 Private Endpoint 和 Private DNS 资源。
-> 
-> Blob CSI 驱动程序继续使用
-> `https://<storage-account>.blob.core.windows.net`；在 AKS VNet 内部，Private DNS 将该
-> 主机名解析为 Private Endpoint IP。
->
-> 该脚本自动从 VNet 地址空间中选择可用的 `/24` CIDR 块，
-> 并为 Private Endpoint 创建子网。
+模块 1 负责共享网络及 Blob Private Link。其常规 Bicep 部署已创建 Private Endpoint 和 DNS 资源；修复或重新应用请参阅[模块 1](../module-01/README_CN.md#共享网络与-blob-private-link)。Blob CSI 驱动程序继续使用标准 Blob 主机名，在 `sboxvnet-<SN>` 中解析为专用地址。
 
 ---
 <a id="deploy-agent-in-sandbox"></a>
@@ -796,10 +742,9 @@ https://github.com/user-attachments/assets/7dd698c4-7eb4-49f6-afea-3b413d69d991
 
 | 文件 | 说明 |
 |---|---|
-| `prepare-agent-sandbox.sh` | 环境准备：读取 SN，重用模块 1 ACR/UAMI/Storage/APIM 资源，生成 `agent-src/` 映像，预配基线 AKS 群集，启用 AKS Pod Sandboxing，安装 agent-sandbox，配置 Blob CSI 持久性，并呈现 Sandbox 清单但不进行部署。 |
-| `aks.bicep` | 基线 AKS 群集定义。它启用 Blob CSI，为 kubelet 标识配置 AcrPull 和 Blob 数据访问，并创建应用程序 UAMI 联合凭据。AKS Pod Sandboxing 节点池由 `prepare-agent-sandbox.sh` 添加。 |
-| `deploy-storage-private-link.sh` | 可选的 AKS 后包装器，用于发现 AKS 托管 VNet、创建专用 Private Endpoint 子网并部署 Blob Private Link Bicep 模板。 |
-| `storage-private-link.bicep` | 研讨会资源组中的可选 Blob Private Endpoint、Private DNS 区域、VNet 链接和 DNS 区域组。 |
+| `build-container-image.sh` | 在模块 1 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`，不依赖 AKS。 |
+| `prepare-agent-sandbox.sh` | 在共享 VNet 中准备 AKS、Kata、agent-sandbox、Blob CSI 和 Sandbox 清单；不构建镜像，也不部署 Sandbox。 |
+| `aks.bicep` | 预先创建控制平面 UAMI 并授予其 `sboxvnet-<SN>` 上的 Network Contributor，将系统节点池放入 `aks-subnet`，启用 Blob CSI，向 kubelet 授予 AcrPull/Storage Blob Data Contributor，并为访问 APIM 的应用 UAMI 配置联合凭据。准备脚本在同一子网中添加 Kata 节点池。 |
 | `agent-storage.yaml.example` | Blob CSI StorageClass、静态 PV 和命名空间范围 PVC 的模板，由现有 `agent-state` 容器提供支持。 |
 | `agent-storage.yaml` | 由 `prepare-agent-sandbox.sh` 生成，其中包含 Storage 帐户、资源组、kubelet 标识和命名空间值。 |
 | `agent-sandbox.yaml.example` | 清单模板，其中包含 ACR、映像标记、命名空间和标识值的占位符。 |

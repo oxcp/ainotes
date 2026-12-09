@@ -55,7 +55,10 @@ The following checklist covers the prerequisites required by each workshop exerc
 | Module 02 | Azure Developer CLI (`azd`), active azd login, the `microsoft.foundry` extension and Foundry User role. |
 | Module 03 | `kubectl`, ACR remote build/push permissions and Azure CLI support for AKS Pod Sandboxing. |
 | Module 04 | Container Apps preview extension and Container Apps SandboxGroup Data Owner role; reuse the ACR/image from Module 03. |
-| Module 06 | Reuse the tools prepared for earlier modules, adding the `aca` CLI, ACA authentication, `openssl` and GNU coreutils `timeout`. |
+| Module 06 | <ul><li>Completing Modules 01 + 04 first is recommended. To try Module 06 independently, use its alternative `quick-prepare.sh` script to create the required infrastructure, deploy the SandboxGroup, and connect it to `aca-subnet`.</li><li>Azure CLI/Bicep, `jq`, `curl`, plus the independent `aca` CLI, ACA authentication, `openssl`, and GNU coreutils `timeout` / `realpath` (with `-m` support).</li><li>The cleanup script also requires GNU `find`, `sort` and `sha256sum`.</li></ul> |
+
+> [!IMPORTANT]
+> Module 06 reuses the resource group, region, storage account, ACR, Foundry/APIM, UAMI and SandboxGroup from Modules 01/04; retain the resource group's `deploymentSN` tag.
 
 Regardless of which environment you use, it must satisfy the prerequisites for running the workshop. Run `check-prerequisites.sh` as shown below to check the installation status of the required tools and other prerequisites.
 
@@ -74,7 +77,6 @@ Run the checker to see the tool installation status and other prerequisite check
 
 ```bash
 sed -i 's/\r$//' check-prerequisites.sh # Run only if Windows CRLF (\r\n) line endings need to be converted to Linux LF (\n)
-chmod +x check-prerequisites.sh
 bash check-prerequisites.sh
 ```
 
@@ -87,25 +89,28 @@ The output will look similar to the following:
 ```text
 Agent Hosting on Azure Workshop - Prerequisite Check
 ------
-[01/19] Checking Azure CLI 2.80.0+...
-[02/19] Checking active Azure login...
-[03/19] Checking workshop deployment permissions...
-[04/19] Checking curl installation...
-[05/19] Checking jq installation...
-[06/19] Checking Bicep 0.48.1+...
-[07/19] Checking Azure Developer CLI installation...
-[08/19] Checking active azd login...
-[09/19] Checking Microsoft Foundry azd extension...
-[10/19] Checking Foundry User role...
-[11/19] Checking kubectl installation...
-[12/19] Checking ACR remote build permissions...
-[13/19] Checking Azure CLI support for AKS Pod Sandboxing...
-[14/19] Checking Container Apps preview extension...
-[15/19] Checking Container Apps SandboxGroup Data Owner role...
-[16/19] Checking independent ACA CLI...
-[17/19] Checking ACA authentication...
-[18/19] Checking OpenSSL installation...
-[19/19] Checking GNU timeout installation...
+[01/22] Checking Azure CLI 2.80.0+...
+[02/22] Checking active Azure login...
+[03/22] Checking workshop deployment permissions...
+[04/22] Checking curl installation...
+[05/22] Checking jq installation...
+[06/22] Checking Bicep 0.48.1+...
+[07/22] Checking Azure Developer CLI installation...
+[08/22] Checking active azd login...
+[09/22] Checking Microsoft Foundry azd extension...
+[10/22] Checking Foundry User role...
+[11/22] Checking kubectl installation...
+[12/22] Checking ACR remote build permissions...
+[13/22] Checking Azure CLI support for AKS Pod Sandboxing...
+[14/22] Checking Container Apps preview extension...
+[15/22] Checking Container Apps SandboxGroup Data Owner role...
+[16/22] Checking independent ACA CLI...
+[17/22] Checking ACA authentication...
+[18/22] Checking OpenSSL installation...
+[19/22] Checking GNU timeout installation...
+[20/22] Checking GNU realpath installation...
+[21/22] Checking cleanup filesystem utilities...
+[22/22] Checking sed for the optional preparation helper...
 
 Common prerequisites for all modules
 Prerequisite                             | Result     | Details
@@ -149,8 +154,11 @@ Independent ACA CLI                      | Pass       | aca 1.0.0-preview.5; req
 ACA authentication                       | Pass       | aca authentication is active; guest identity still needs separate configuration
 OpenSSL installed                        | Pass       | OpenSSL 3.0.0
 GNU timeout installed                    | Pass       | timeout (GNU coreutils) 9.4
+GNU realpath installed                   | Pass       | realpath (GNU coreutils) 9.4; -m supported
+Cleanup filesystem utilities             | Pass       | GNU find, sort and sha256sum are available
+sed for preparation helper               | Pass       | sed is available for optional quick-prepare.sh; kubectl is checked in Module 03
 
-Summary: 19 passed, 0 skipped, 0 failed
+Summary: 22 passed, 0 skipped, 0 failed
 Workshop readiness: Ready to start.
 Module 06: follow its guide to reuse earlier resources; this checker does not repeat resource discovery or permission checks for that module.
 Preflight does not verify secrets, model/Blob calls or live Agent health. Follow the Module 06 deployment and business-flow checks.
@@ -217,6 +225,10 @@ This downloads the content required for the `agenthost` workshop.
 
 ## Workshop structure
 
+Module 01 owns the shared network: `sboxvnet-<SN>` (`10.40.0.0/16`), `aks-subnet` (`10.40.16.0/20`), `aca-subnet` (`10.40.32.0/23`, delegated to `Microsoft.App/environments`), and `private-link-subnet` (`10.40.1.0/24`). Blob Private Endpoint and DNS are deployed by default without changing the Storage public network access policy. Module 03 places both AKS node pools in `aks-subnet` and names the node resource group `<RESOURCE_GROUP>-aks-node-<SN>`; Module 04 only connects its SandboxGroup to the already delegated `aca-subnet`.
+
+Build the shared agent image separately with `module-03/build-container-image.sh`; AKS preparation no longer builds it. You can proceed directly from Module 01 to Module 04 without AKS: from `module-04`, run `bash ../module-03/build-container-image.sh` before agent deployment. The AKS/ACA app calls Foundry models through APIM and does not register a Foundry agent.
+
 ```text
 agenthost/
 ├── .gitignore                   ← Git ignore rules for the workshop directory
@@ -235,7 +247,7 @@ agenthost/
 │       └── verify-tools.sh      ← Verifies tool versions and user-scoped extensions
 ├── pic/                         ← Workshop screenshots, including toolbox-vm-deployment.png
 ├── module-00/
-│   ├── .gitignore               ← Excludes the old index.html, slides/ and *notused* files
+│   ├── .gitignore               ← Excludes legacy web entry/assets (index.html redirects to design.html) and *notused* files
 │   ├── README.md                ← Architecture decisions, scenarios, and solution comparison
 │   ├── README_CN.md             ← Chinese introduction guide
 │   ├── design.html              ← Interactive workshop design slides
@@ -247,7 +259,9 @@ agenthost/
 │   ├── README_CN.md             ← Chinese infrastructure setup guide
 │   ├── setup.sh                 ← One-step wrapper: runs the main.bicep deployment (az deployment sub create)
 │   ├── main.bicep               ← Subscription-scoped Bicep entry point
-│   └── core.bicep               ← Storage, APIM, identities, Foundry project, model, Defender, and AI gateway
+│   ├── core.bicep               ← Shared sboxvnet-<SN>/subnets, Blob Private Link/DNS, Storage, APIM, identities, and Foundry stack
+│   ├── deploy-storage-private-link.sh ← Repair/reapply Blob Private Link on the existing shared VNet; no AKS dependency
+│   └── storage-private-link.bicep ← Default Blob Private Endpoint and Private DNS wiring
 ├── module-02/
 │   ├── README.md                ← Foundry hosted-agent azd deployment steps
 │   ├── README_CN.md             ← Chinese hosted-agent deployment guide
@@ -263,10 +277,9 @@ agenthost/
 │   ├── README.md                ← AKS + agent-sandbox preparation, deployment, verification, and architecture notes
 │   ├── README_CN.md             ← Chinese AKS sandbox guide
 │   ├── prepare-agent-sandbox.sh ← Prepares AKS, Kata node pool, controller, secrets, Blob CSI storage, and Sandbox manifest
-│   ├── aks.bicep                ← Baseline AKS, Blob CSI, Workload Identity federation, and application UAMI Blob RBAC
+│   ├── build-container-image.sh ← Separate ACR build of agent-host:${IMAGE_TAG:-latest}; no AKS dependency
+│   ├── aks.bicep                ← AKS CNI Overlay in shared aks-subnet, control-plane UAMI Network Contributor, Blob CSI and Workload Identity
 │   ├── aks-kubelet-rbac.bicep   ← Principal-keyed AcrPull and Blob CSI RBAC for the AKS kubelet identity
-│   ├── deploy-storage-private-link.sh ← Optional wrapper: deploys Blob Private Link for AKS private access
-│   ├── storage-private-link.bicep ← Optional Bicep template for Blob Private Endpoint and Private DNS wiring
 │   ├── agent-storage.yaml.example ← Blob CSI StorageClass, static PV, and PVC template
 │   ├── agent-sandbox.yaml.example ← Sandbox, Workload Identity service account, volume mount, and Service template
 │   └── agent-src/               ← POC agent image source (build context for the shared agent image)
@@ -288,10 +301,11 @@ agenthost/
 ├── module-05/
 │   ├── README.md                ← Summary and resource cleanup: comparison, selection, cost optimization, production hardening, and cleanup instructions
 │   ├── README_CN.md             ← Chinese summary and resource cleanup guide
-│   └── cleanup.sh               ← Removes AKS VNet Private Endpoints/NICs, then AKS, deployment records and the workshop resource group
+│   └── cleanup.sh               ← Cleans runtime/network resources, deployment records, and the workshop resource group
 └── module-06/
     ├── readme.md                ← Multi-Agent Business Scenarios: complete installation, deployment, upload/vectorization and chat walkthrough
     ├── readme_CN.md             ← Chinese Multi-Agent Business Scenarios guide
+    ├── quick-prepare.sh         ← Prepares Module-01 infrastructure, Module-04 SandboxGroup and the required aca-subnet connection
     ├── deploy.sh                ← Direct deployment after automatic preflight checks, common-setting discovery and stage selection
     ├── deploy-storage.sh        ← Private data container only, in existing Module-01 storage; incremental ARM
     ├── deploy-models.sh         ← Deploy embeddings and extend existing APIM routes; existing authorization unchanged
@@ -311,17 +325,10 @@ agenthost/
     │   ├── cleanup-ownership.sh ← Embedding/APIM child ownership records and cleanup safety checks
     │   └── resolve-identity.sh  ← Resolve Module-01 UAMI IDs for all stages
     ├── sample-data/             ← Actual business samples, outside Agent images
-    │   ├── 01_capgemini_consumer_trends_2025-pages-*.pdf ← Capgemini report, 5 parts
-    │   ├── 02_ryder_ecommerce_consumer_study_2025-pages-*.pdf ← Ryder report, 5 parts
-    │   ├── 03_customer_reviews-rows-*.csv ← Customer reviews, 21 parts
-    │   ├── 04_financial_sample-rows-000001-000700.csv ← Financial data, 700 rows
-    │   ├── manifest.json        ← Maps parts to originals and page/row ranges; not an upload input
-    │   ├── split_samples.py     ← Optional splitter; requires the installed agent-src package
-    │   └── raw/                 ← Four unsplit originals; do not upload alongside their parts in one workspace
-    │       ├── 01_capgemini_consumer_trends_2025.pdf
-    │       ├── 02_ryder_ecommerce_consumer_study_2025.pdf
-    │       ├── 03_customer_reviews.csv
-    │       └── 04_financial_sample.csv
+    │   ├── 01_capgemini_consumer_trends_2025-pages-000001-000020.pdf ← Capgemini report, pages 1–20
+    │   ├── 02_ryder_ecommerce_consumer_study_2025-pages-000001-000020.pdf ← Ryder report, pages 1–20
+    │   ├── 03_customer_reviews-rows-000001-002000.csv ← Customer reviews, rows 1–2000
+    │   └── 04_financial_sample-rows-000001-000700.csv ← Financial data, 700 rows
     └── agent-src/               ← Shared image build context for all five Agents
         ├── README.md            ← English source and runtime guide
         ├── readme_CN.md         ← Chinese source and runtime guide

@@ -1192,7 +1192,7 @@
         <div class="bp-caption stagger">
           <div class="reveal"><b>ToB</b> - 定制隔离、网络、合规控制和集成。</div>
           <div class="reveal"><b>ToC</b> - 调整 SKU、Spot 节点池、预热容量和休眠策略以优化成本。</div>
-          <div class="reveal"><b>生命周期</b> - 计算资源可暂停或消失，但 Sandbox 标识保持稳定。</div>
+          <div class="reveal"><b>生命周期</b> - 计算资源可暂停或消失，但 Sandbox 标识保持稳定；通过 <code>build-container-image.sh</code> 单独构建镜像。</div>
         </div>
       </div>
       <span class="slide-number">10 / 21</span>
@@ -1225,8 +1225,8 @@
         </div>
         <div class="bp-caption stagger">
           <div class="reveal"><b>隔离</b> - 每个 Sandbox 均运行在独立的服务托管安全边界内。</div>
-          <div class="reveal"><b>成本效益</b> - 空闲 Sandbox 缩容到零，状态仍保存在 Blob 中。</div>
-          <div class="reveal"><b>定位</b> - 面向持久运行的 Agent；短期执行仍可选择 Dynamic Sessions。</div>
+          <div class="reveal"><b>成本效益 / 定位</b> - 空闲 Sandbox 缩容到零，状态仍保存在 Blob 中；面向持久 Agent，短期执行可选 Dynamic Sessions。</div>
+          <div class="reveal"><b>网络</b> - 模块 01 提供 <code>sboxvnet-&lt;SN&gt;</code>、ACA 子网委派及 Blob Private Link/DNS；只需将本组连接到 <code>aca-subnet</code>，无需 AKS。</div>
         </div>
       </div>
       <span class="slide-number">11 / 21</span>
@@ -1238,10 +1238,10 @@
         <h2 class="reveal">六个核心模块，再进阶到多 Agent 协作。</h2>
         <div class="timeline stagger">
           <article class="module reveal"><h3>00<br>简介</h3><p>问题定义与体系结构概览。</p><span class="time">10 分钟</span></article>
-          <article class="module reveal"><h3>01<br>核心基础设施</h3><p>资源组、Blob、APIM、Entra ID、Key Vault。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>01<br>核心基础设施</h3><p>共享 VNet/子网、Blob Private Link/DNS、APIM、标识。</p><span class="time">30 分钟</span></article>
           <article class="module reveal"><h3>02<br>Foundry</h3><p>托管 Agent、状态与缩容到零。</p><span class="time">30 分钟</span></article>
-          <article class="module reveal"><h3>03<br>AKS</h3><p>Kata 隔离与 Sandbox CRD 生命周期。</p><span class="time">40 分钟</span></article>
-          <article class="module reveal"><h3>04<br>ACA</h3><p>服务托管的 Sandbox 隔离与扩缩容。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>03<br>AKS</h3><p>独立构建镜像、共享 aks-subnet、Kata 与 Sandbox 生命周期。</p><span class="time">40 分钟</span></article>
+          <article class="module reveal"><h3>04<br>ACA</h3><p>将 SandboxGroup 连接到已委派的 aca-subnet。从 01 直达：先构建镜像，无需 AKS。</p><span class="time">30 分钟</span></article>
           <article class="module reveal"><h3>05<br>总结与资源释放</h3><p>选型指导、成本优化，以及不继续 Module-06 或完成该模块后的资源释放。</p><span class="time">5 分钟</span></article>
         </div>
         <p class="callout reveal"><strong>可选扩展 06（60 分钟）：</strong><a href="#slide-13">多智能体业务场景</a>基于 Modules 01/04，将五个 ACA Sandbox、A2A 通信、LangGraph 编排和关系型 + 向量数据组合成业务方案。</p>

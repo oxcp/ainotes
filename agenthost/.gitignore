@@ -10,4 +10,10 @@ module-06/notmust/
 module-06/.local/
 module-06/prompt/
 module-06/.local*
-tests/
+pic-notused/
+!/tests/
+/tests/*
+!/tests/test_module01_private_link.py
+!/tests/test_module06_prepare.py
+!/tests/check-prerequisites.test.sh
+!/az-toolbox-vm/scripts/toolbox-template.test.cjs

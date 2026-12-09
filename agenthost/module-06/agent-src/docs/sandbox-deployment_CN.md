@@ -52,11 +52,12 @@ PowerShell 和 Bash 是可二选一的镜像构建入口。请选择 Bash/ACA CL
 
 ## 镜像
 
-研讨会参考的是 [Module-03 的构建步骤](../../../module-03/prepare-agent-sandbox.sh)：
+研讨会参考的是 [Module-03 的独立构建辅助脚本](../../../module-03/build-container-image.sh)：
 `az acr build` 通过 ACR Tasks 在 Module-01 的现有注册表中运行快速构建。
 [Module-04](../../../module-04/sandbox-deploy.sh) 复用该已发布镜像；它不定义命名的
 持久 Task。Module-06 对其五个镜像采用相同的快速构建模式。
 这不是 `az acr task run --name ...`；不会创建、修改或假定存在持久 Task。
+Module-03 的 `prepare-agent-sandbox.sh` 只准备 AKS，不再构建镜像。也可以在 Module-04 之前运行独立构建脚本，无需部署 AKS。
 
 在安装并登录 Azure CLI、选择目标订阅后，从 `agent-src` 运行。
 现有 ACR 必须允许 ACR Tasks，调用者必须有权构建/发布镜像。

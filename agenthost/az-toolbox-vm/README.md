@@ -41,7 +41,9 @@ The image is `Canonical:ubuntu-24_04-lts:server:latest` (x64, generation 2). The
 | Component | Installation |
 | --- | --- |
 | Azure CLI | Latest stable release available from Microsoft's APT repository at installation time; verifies the installed package matches the current APT candidate and meets the workshop minimum of 2.80.0 (not a pinned version) |
-| Bash, Git, curl, jq, OpenSSL, GNU timeout | Ubuntu packages; `timeout` and SHA-256 utilities come from `coreutils` |
+| Bash, Git, curl, jq, OpenSSL, sed | Ubuntu packages; `sed` is also required by the optional Module-06 preparation helper |
+| GNU timeout, realpath, sort, sha256sum | Explicitly installed through `coreutils`; verifies GNU implementations and `realpath -m` support for Module-06 cleanup |
+| GNU find | Explicitly installed through `findutils`, including for installer retries; verifies the GNU implementation used by Module-06 cleanup |
 | Bicep | Required from Module 01 onward; `az bicep install --version v0.48.1` installs it in the admin user's Azure CLI directory. Verified through `az bicep version`; the workshop baseline 0.48.1 also covers Module-06 resource types. |
 | Independent ACA sandbox CLI (`aca`) | Official `https://aka.ms/aca-cli-install` installer, system-wide in `/usr/local/bin`; follows the upstream preview release pin and verifies its archive SHA-256; minimum verified version `1.0.0-preview.5` |
 | Azure Developer CLI (`azd`) | Current stable Microsoft release |
@@ -135,6 +137,8 @@ cloud-init status --wait
 /usr/local/bin/verify-tools.sh
 test -f /var/lib/toolbox-install-complete && echo "READY" || echo "NOT READY"
 ```
+
+The unified verifier also checks `realpath -m`, GNU `find` / `sort` / `sha256sum`, and `sed`, matching the shared prerequisite checker. A missing command or failed compatibility check prevents the installer from writing the success marker.
 
 ### 2. Sign in and check workshop prerequisites
 

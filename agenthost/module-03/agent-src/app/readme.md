@@ -1,6 +1,6 @@
-这个文件实现了一个轻量级 POC agent：它带有网页聊天界面，可以恢复历史，并且能够在 Foundry 中可见。整体结构清晰，可以按 5 个部分理解。
+这个文件实现了一个轻量级 POC agent：它带有网页聊天界面，可以恢复历史，并通过 APIM 调用 Foundry 模型，不注册 Foundry agent。整体结构清晰，可以按 5 个部分理解。
 
-第一部分是启动配置与环境变量加载，位于 main.py 开头。`_load_dotenv_from_app_dir()` 会先读取同级 `.env`，但只在环境变量尚未存在时填充默认值，因此 AKS 中由 Pod 注入的变量优先级更高。随后，文件把运行所需配置拆成几组：`AGENT_ID`、`STATE_MOUNT_PATH`、Foundry project / agent 名称、APIM 网关地址、模型名、token scope、HTTP 端口和日志级别。这一层的作用是把部署环境和代码逻辑解耦。
+第一部分是启动配置与环境变量加载，位于 main.py 开头。`_load_dotenv_from_app_dir()` 会先读取同级 `.env`，但只在环境变量尚未存在时填充默认值，因此 AKS 中由 Pod 注入的变量优先级更高。随后，文件把运行所需配置拆成几组：`AGENT_ID`、`STATE_MOUNT_PATH`、APIM 网关地址、模型名、token scope、HTTP 端口和日志级别。这一层的作用是把部署环境和代码逻辑解耦。镜像构建脚本不复制 `.env`，部署时通过 Secret/环境变量提供运行配置。
 
 第二部分是状态持久化，在 main.py 里的 `FileStateStore`。Blob container 由 AKS Blob CSI 挂载到 `/app/app/data`，应用只使用普通文件操作：
 - `_default_state()` 定义默认状态结构，核心字段是 `history` 和 `reflection_count`
@@ -9,11 +9,7 @@
 
 因此，这个 agent 在运行时使用内存中的 `self.state` 保存“记忆”，并用挂载卷中的 JSON 文档提供跨进程重启的持久化，而不是依赖 Redis。Pod 重启后，只要能够读取同一份状态文件（挂载位置和 `AGENT_ID` 对应正确），就能恢复成功保存的对话历史。Azure 身份认证和 Blob container 访问由 CSI 挂载层负责，而不是 Python Blob SDK。支持内存快照的平台还可以恢复原进程的运行现场，具体区别见下文。
 
-第三部分是 AI 调用与 Foundry 可见性，位于 main.py 的 `FoundryResponsesClient`。这个类承担两件独立但相关的事情。
-
-第一件是 `_register_catalog_agent()`：它使用 `azure.ai.projects.aio.AIProjectClient` 连接 Foundry project，并按 `FOUNDRY_AGENT_NAME` 查找是否已有 agent；没有则创建，已有则复用。这个动作的目的不是直接使用这个 Foundry agent 来承载聊天，而是确保该 agent 出现在 Foundry catalog 中，满足“可见、可管理”的要求。
-
-第二件是 `_build_responses_agent()` 和 `_make_responses_client()`：真正的模型推理会走 APIM 暴露的 `/openai/v1` 兼容接口。这里的思路是：
+第三部分是 AI 调用，位于 main.py 的 `FoundryResponsesClient`。`_build_responses_agent()` 和 `_make_responses_client()` 使模型推理走 APIM 暴露的 `/openai/v1` 兼容接口，不连接 Foundry project 来创建或复用 agent。这里的思路是：
 - 用 `get_bearer_token_provider(DefaultAzureCredential(), scope)` 获取可刷新的 Entra token provider
 - 因为 `/openai/v1` 形态下使用的是 `OpenAIResponsesClient`，其 `api_key` 本质上是字符串，不适合直接传 callable
 - 所以代码构造了一个自定义 `httpx.Auth`，在每次请求前把最新 Bearer token 注入 `Authorization` 头
@@ -46,7 +42,7 @@
 一句话概括：这个文件是一个前端很薄、后端很薄、状态持久化清晰、部署语义明确的聊天 agent 容器入口。
 
 有两个实现细节值得你特别注意：
-1. Foundry catalog 中的 agent 和实际通过 APIM 跑推理的 agent，不是同一个执行路径。前者负责“可见可管理”，后者负责“真正回答问题”。
+1. 模型推理由 APIM 转发到模块 1 的 Foundry 模型；应用不需要 Foundry agent 注册或管理权限。
 2. 状态恢复依赖 `AGENT_ID` 稳定；如果部署后每次 Pod 名称都变，而 `AGENT_ID` 又跟着变，那么恢复到的是不同状态文件。
 
 ## 聊天历史的两种恢复路径

@@ -17,7 +17,8 @@ Usage: bash check-prerequisites.sh [--strict]
 Read-only checks for Modules 01-04 and 06; never installs tools, logs in or deploys.
 Environment: SUBSCRIPTION_ID (otherwise current az account), RESOURCE_GROUP
 (rg-agenthost-workshop, used by the Module 03 ACR check).
-Module 06 checks tools/authentication only; shared resources are reused per its guide.
+Module 06 checks tools/authentication, cleanup utilities and sed for its optional
+preparation helper; shared resources and permissions must be verified per its guide.
 Default exit: 1 for failed Common/Module 01 checks; 0 otherwise.
 --strict: exit 1 for any Failed or Skipped check, including later-module prerequisites.
 Exit 2: invalid arguments. Pass is preflight evidence, not cloud/business acceptance.
@@ -29,7 +30,7 @@ HELP
 done
 MIN_AZ_VERSION="2.80.0"
 MIN_BICEP_VERSION="0.48.1"
-TOTAL_CHECKS=19
+TOTAL_CHECKS=22
 CURRENT_CHECK=0
 RESOURCE_GROUP="${RESOURCE_GROUP:-rg-agenthost-workshop}"
 REQUESTED_SUBSCRIPTION="${SUBSCRIPTION_ID:-}"
@@ -416,6 +417,35 @@ if command -v timeout >/dev/null 2>&1 && TIMEOUT_VERSION="$(timeout --version 2>
   add_result "$GROUP_MODULE_06" "GNU timeout installed" "Pass" "${TIMEOUT_VERSION%%$'\n'*}" ""
 else
   add_result "$GROUP_MODULE_06" "GNU timeout installed" "Failed" "Install GNU coreutils; required for bounded ACA operations" "https://www.gnu.org/software/coreutils/"
+fi
+
+show_progress "GNU realpath installation"
+if command -v realpath >/dev/null 2>&1 && REALPATH_VERSION="$(realpath --version 2>/dev/null)" &&
+  [[ "$REALPATH_VERSION" == *"GNU coreutils"* ]] && realpath -m -- . >/dev/null 2>&1; then
+  add_result "$GROUP_MODULE_06" "GNU realpath installed" "Pass" "${REALPATH_VERSION%%$'\n'*}; -m supported" ""
+else
+  add_result "$GROUP_MODULE_06" "GNU realpath installed" "Failed" "Install GNU coreutils; cleanup.sh requires realpath -m for safe path validation" "https://www.gnu.org/software/coreutils/"
+fi
+
+show_progress "cleanup filesystem utilities"
+MISSING_CLEANUP_TOOLS=()
+for tool in find sort sha256sum; do
+  if ! command -v "$tool" >/dev/null 2>&1 ||
+    ! TOOL_VERSION="$("$tool" --version 2>/dev/null)" || [[ "$TOOL_VERSION" != *GNU* ]]; then
+    MISSING_CLEANUP_TOOLS+=("$tool")
+  fi
+done
+if ((${#MISSING_CLEANUP_TOOLS[@]} == 0)); then
+  add_result "$GROUP_MODULE_06" "Cleanup filesystem utilities" "Pass" "GNU find, sort and sha256sum are available" ""
+else
+  add_result "$GROUP_MODULE_06" "Cleanup filesystem utilities" "Failed" "Install GNU findutils/coreutils; missing or incompatible: ${MISSING_CLEANUP_TOOLS[*]}" "$MODULE_06_GUIDE"
+fi
+
+show_progress "sed for the optional preparation helper"
+if command -v sed >/dev/null 2>&1 && sed -n '' </dev/null >/dev/null 2>&1; then
+  add_result "$GROUP_MODULE_06" "sed for preparation helper" "Pass" "sed is available for optional quick-prepare.sh; kubectl is checked in Module 03" ""
+else
+  add_result "$GROUP_MODULE_06" "sed for preparation helper" "Failed" "Install sed before using the optional quick-prepare.sh helper" "$MODULE_06_GUIDE"
 fi
 
 print_group() {

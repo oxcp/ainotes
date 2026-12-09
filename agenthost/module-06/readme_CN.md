@@ -57,12 +57,18 @@ flowchart TD
 - UAMI 需具备模型访问、ACR 拉取和 **Storage Blob Data Contributor** 权限。
   所选数据库需完成提供程序注册且区域容量可用；HorizonDB 还需预览访问权限。
 
+### 可选的共享环境准备脚本
+
+准备共享环境时，可从 `agenthost/module-06/` 运行 `bash quick-prepare.sh`。脚本通过 Module-01 → Module-04 路径创建计费资源，不构建 Module-03 容器镜像、不部署 AKS、不更新 kubeconfig，也不部署 Module-06 的 Agent。无需执行 Module-03 的脚本，也不需要 `kubectl`。
+
+脚本独立显示三个步骤：Module-01 共享基础设施（含 ACA 子网委派和 Blob Private Link/DNS）、Module-04 SandboxGroup 创建，以及 VNet 连接。网络阶段只验证已有的 `RESOURCE_GROUP` / `sboxvnet-<SN>` / `aca-subnet` 委派并连接组，无需空闲 `/24` 网段或额外的 Private Link 脚本。`ACA_SUBNET_PREFIX` 是可选的，仅校验已有子网前缀（默认为 `10.40.32.0/23`），不会分配子网。第 3 步为必需步骤：不能跳过 SandboxGroup 到 `aca-subnet` 的连接配置，只有连接达到 `Succeeded` 状态才算准备成功。详见 `bash quick-prepare.sh --help`。
+
 ### 挂载已有私有 Blob（Bash 部署必需）
 
 部署会在已有存储账户中创建私有 `data` 容器，
 并**只读挂载到 Chat 和 Data Processing 的 `/kb-data`**；应用仍通过 Blob SDK 上传文件。
 
-私有存储访问需通过Private Link实现，因此需先完成 Module-04 的 VNet/Private DNS 配置。
+Module-01 已创建 `sboxvnet-<SN>`、已委派给 `Microsoft.App/environments` 的 `aca-subnet`，并配置 Blob Private Endpoint/Private DNS 连接。请先完成 Module-04 的 **SandboxGroup VNet 连接**步骤；此处不再委派子网或创建 VNet、子网、Private Endpoint 或 DNS 区域。这不会改变 Storage 帐户的公共网络访问策略。私有容器无论网络策略如何都需要身份认证；禁用公共网络访问时，就绪的 VNet 连接提供专用访问路径。
 
 > [!CAUTION]
 > 本模块用于研讨会，不是生产级多用户服务：

@@ -59,13 +59,19 @@ flowchart TD
 - The UAMI needs model access, ACR pull permissions and **Storage Blob Data Contributor**.
   The selected database requires provider registration and regional capacity; HorizonDB also requires preview access.
 
+### Optional shared-environment preparation helper
+
+To prepare the shared environment, run `bash quick-prepare.sh` from `agenthost/module-06/`. It provisions billable resources through the Module-01 → Module-04 path; it does not build the Module-03 container image, deploy AKS, update kubeconfig, or deploy the Module-06 agents. Module-03 scripts and `kubectl` are not required.
+
+The helper reports three separate steps: Module-01 shared infrastructure (including ACA subnet delegation and Blob Private Link/DNS), Module-04 SandboxGroup creation, and the VNet connection. Its network phase only verifies the existing `RESOURCE_GROUP` / `sboxvnet-<SN>` / `aca-subnet` delegation and connects the group. No free `/24` or extra Private Link script is required. `ACA_SUBNET_PREFIX` is optional and only checks the existing subnet prefix (`10.40.32.0/23` by default); it does not allocate a subnet. Step 3 is mandatory: the SandboxGroup connection to `aca-subnet` cannot be skipped, and preparation succeeds only after the connection reaches `Succeeded`. See `bash quick-prepare.sh --help`.
+
 ### Existing private Blob mount (required for Bash deployment)
 
 Deployment creates the private `data` container in the existing storage account and mounts it
 **read-only at `/kb-data` in Chat and Data Processing**. The application still uses the Blob SDK
 for uploads.
 
-Private storage access requires Private Link, so complete Module-04's VNet/Private DNS setup first.
+Module-01 already provisions `sboxvnet-<SN>`, `aca-subnet` delegated to `Microsoft.App/environments`, and Blob Private Endpoint/Private DNS connectivity. First complete Module-04's **SandboxGroup VNet connection** steps; do not delegate the subnet or create another VNet, subnet, Private Endpoint, or DNS zone here. This does not change the Storage account's public network access policy. A private container requires authentication regardless of network policy; when public network access is disabled, the ready VNet connection supplies the private path.
 
 > [!CAUTION]
 > This is a workshop deployment, not a production multi-user service:

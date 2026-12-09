@@ -205,6 +205,12 @@ for name in RESOURCE_GROUP CLUSTER_NAME NODEPOOL_NAME NAMESPACE STORAGE_CONTAINE
   required "$name"
 done
 
+export NODE_RESOURCE_GROUP="${NODE_RESOURCE_GROUP:-rg-${CLUSTER_NAME}-nodes}"
+[[ "$NODE_RESOURCE_GROUP" =~ ^[A-Za-z0-9_.()-]{1,90}$ && "$NODE_RESOURCE_GROUP" != *. ]] ||
+  die "NODE_RESOURCE_GROUP must be a valid resource group name of at most 90 characters."
+[[ "${NODE_RESOURCE_GROUP,,}" != "${RESOURCE_GROUP,,}" ]] ||
+  die "NODE_RESOURCE_GROUP must differ from the retained lab RESOURCE_GROUP."
+
 export STORAGE_CONFIG="${NAMESPACE}-storage"
 [[ "$NAMESPACE" =~ ^[a-z][a-z0-9-]{0,62}$ && "$NAMESPACE" != kube-* && "$NAMESPACE" != default ]] ||
   die "Use a dedicated non-system namespace."

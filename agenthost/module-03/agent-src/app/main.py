@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
 """
-POC Agent — Foundry catalog agent with volume-persisted chat history
+POC Agent — APIM chat agent with volume-persisted chat history
 ====================================================================
 
 A small, clear agent for Module 3 (Solution B) that:
   1. Serves the existing single-page HTML chat portal at `/`.
   2. Talks to the backend model to answer chat messages.
-  3. Registers a PERSISTENT agent in the Foundry project so it is visible and
-     manageable in the Foundry agent catalog (via azure-ai-projects).
-    4. Persists conversation state to the mounted Blob volume.
-    5. Recovers previous conversation history from the volume on startup.
-  6. Runs inference through the Module 1 APIM gateway using the model
+  3. Persists conversation state to the mounted Blob volume.
+  4. Recovers previous conversation history from the volume on startup.
+  5. Runs inference through the Module 1 APIM gateway using the model
      **Responses API** (Microsoft Agent Framework + Azure OpenAI SDK).
 
 Auth is Azure Workload Identity (DefaultAzureCredential) — no static secrets.
 
 Environment Variables (aligned with agent-sandbox.yaml):
   AGENT_ID                 — Unique agent identifier (default: agent-poc-001)
-    STATE_MOUNT_PATH         — Mounted Blob volume path (default: /app/app/data)
-  FOUNDRY_PROJECT_ENDPOINT — Foundry project endpoint, e.g.
-                             https://<account>.services.ai.azure.com/api/projects/<project>
-  FOUNDRY_AGENT_NAME       — Persistent agent name to create/reuse in the catalog
+  STATE_MOUNT_PATH         — Mounted Blob volume path (default: /app/app/data)
   AGENT_APIM_ENDPOINT      — APIM gateway base URL (Responses API routes here)
   LLM_MODEL                — Model deployment name (default: gpt-5.4-mini)
   LLM_TOKEN_SCOPE          — AAD scope for the Workload Identity token
@@ -73,13 +68,9 @@ AGENT_ID = os.environ.get("AGENT_ID", "agent-poc-001")
 # Blob container mounted as a persistent volume by the pod.
 STATE_MOUNT_PATH = os.environ.get("STATE_MOUNT_PATH", "/app/app/data")
 
-# Foundry project (catalog visibility) — a persistent agent is created/reused here.
-FOUNDRY_PROJECT_ENDPOINT = os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "").rstrip("/")
-FOUNDRY_AGENT_NAME = os.environ.get("FOUNDRY_AGENT_NAME", "agenthost-reflection-agent")
-
 # Model inference: the Responses API routes through the Module 1 APIM gateway.
 APIM_ENDPOINT = os.environ.get("AGENT_APIM_ENDPOINT", "").rstrip("/")
-LLM_BASE_URL = f"{APIM_ENDPOINT}/openai/v1" if APIM_ENDPOINT else f"{FOUNDRY_PROJECT_ENDPOINT}/openai/v1"
+LLM_BASE_URL = f"{APIM_ENDPOINT}/openai/v1" if APIM_ENDPOINT else ""
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-5.4-mini")
 # Workload Identity token scope. The Module 1 gateway validate-jwt checks the
 # issuer (tenant) only, so the Foundry data-plane scope works.
@@ -160,90 +151,20 @@ class FileStateStore:
 
 
 # ── AI Client (MAF + Azure OpenAI Responses API via APIM) ──────────────────
-class FoundryResponsesClient:
-    """Backend AI client.
-
-    Responsibilities:
-      • Register a PERSISTENT agent in the Foundry project so it is visible and
-        manageable in the Foundry agent catalog (azure-ai-projects).
-      • Answer chat turns using the model **Responses API**, routed through the
-        Module 1 APIM gateway, built with the Microsoft Agent Framework on top of
-        the Azure OpenAI SDK. Auth: Workload Identity (DefaultAzureCredential).
-    """
+class APIMResponsesClient:
+    """Answer chat turns through APIM using Workload Identity and the Responses API."""
 
     def __init__(self, base_url: str, model: str, token_scope: str,
-                 instructions: str, foundry_endpoint: str, foundry_agent_name: str):
+                 instructions: str):
         self.base_url = base_url
         self.model = model
         self.token_scope = token_scope
         self.instructions = instructions
-        self.foundry_endpoint = foundry_endpoint
-        self.foundry_agent_name = foundry_agent_name
         self._agent = None            # MAF agent (Responses API via APIM)
         self._openai_client = None    # raw AsyncOpenAI (direct Responses fallback)
-        self._credential = None       # async credential (catalog registration)
-        self._project_client = None   # AIProjectClient (catalog registration)
+        self._credential = None       # Workload Identity credential
         self._http_client = None      # httpx client (per-request token refresh)
         self._built = False
-
-    async def _register_catalog_agent(self) -> None:
-        """Create/reuse a persistent Prompt Agent so it is visible and manageable
-        in the Foundry agent catalog (azure-ai-projects >= 2.x).
-
-        Uses the current API: `agents.get(agent_name=...)` to reuse, otherwise
-        `agents.create_version(agent_name=..., definition=PromptAgentDefinition(...))`
-        to register the agent (creating its first version).
-        """
-        if not self.foundry_endpoint:
-            logger.warning("[Foundry] FOUNDRY_PROJECT_ENDPOINT unset; "
-                           "skipping catalog registration")
-            return
-        try:
-            from azure.ai.projects.aio import AIProjectClient
-            from azure.ai.projects.models import PromptAgentDefinition
-            from azure.identity.aio import DefaultAzureCredential
-        except ImportError as e:
-            logger.warning(f"[Foundry] SDK not installed ({e}); skipping catalog")
-            return
-        try:
-            self._credential = DefaultAzureCredential()
-            self._project_client = AIProjectClient(
-                endpoint=self.foundry_endpoint, credential=self._credential
-            )
-
-            # Reuse the agent if it already exists (by name).
-            existing = None
-            try:
-                existing = await self._project_client.agents.get(
-                    agent_name=self.foundry_agent_name
-                )
-            except Exception as ge:
-                logger.debug(f"[Foundry] get() found no existing agent: {ge}")
-                existing = None
-
-            if existing is not None:
-                latest = getattr(getattr(existing, "versions", None), "latest", None)
-                logger.info(f"[Foundry] Reusing catalog agent "
-                            f"'{self.foundry_agent_name}' "
-                            f"(id={getattr(existing, 'id', '?')}, "
-                            f"version={getattr(latest, 'version', '?')})")
-                return
-
-            # Create the first version, which registers it in the catalog.
-            created = await self._project_client.agents.create_version(
-                agent_name=self.foundry_agent_name,
-                definition=PromptAgentDefinition(
-                    model=self.model,
-                    instructions=self.instructions,
-                ),
-            )
-            logger.info(f"[Foundry] Created catalog agent "
-                        f"'{self.foundry_agent_name}' "
-                        f"(id={getattr(created, 'id', '?')}, "
-                        f"version={getattr(created, 'version', '?')})")
-        except Exception as e:
-            logger.warning(f"[Foundry] Catalog registration failed: "
-                           f"{type(e).__name__}: {e}")
 
     def _build_openai_client(self):
         """Build an AsyncOpenAI client pointed at the APIM `/openai/v1` gateway.
@@ -261,9 +182,8 @@ class FoundryResponsesClient:
             from openai import AsyncOpenAI
             from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 
-            token_provider = get_bearer_token_provider(
-                DefaultAzureCredential(), self.token_scope
-            )
+            self._credential = DefaultAzureCredential()
+            token_provider = get_bearer_token_provider(self._credential, self.token_scope)
 
             class _EntraBearerAuth(httpx.Auth):
                 def __init__(self, provider):
@@ -309,7 +229,7 @@ class FoundryResponsesClient:
             logger.info("[AI] MAF agent ready (OpenAIChatClient / Responses API)")
             return Agent(
                 client=client,
-                name=self.foundry_agent_name,
+                name=AGENT_ID,
                 instructions=self.instructions,
             )
         except Exception as e:
@@ -321,7 +241,6 @@ class FoundryResponsesClient:
         if self._built:
             return
         self._built = True
-        await self._register_catalog_agent()          # catalog visibility
         self._openai_client = self._build_openai_client()
         self._agent = self._wrap_maf_agent(self._openai_client)
 
@@ -403,13 +322,8 @@ class FoundryResponsesClient:
         except Exception:
             pass
         try:
-            if self._project_client is not None:
-                await self._project_client.close()
-        except Exception:
-            pass
-        try:
             if self._credential is not None:
-                await self._credential.close()
+                self._credential.close()
         except Exception:
             pass
 
@@ -418,7 +332,7 @@ class FoundryResponsesClient:
 class ReflectionAgent:
     """Loads state from the volume, calls AI, then persists it to the volume."""
 
-    def __init__(self, state_store: "FileStateStore", llm_client: "FoundryResponsesClient"):
+    def __init__(self, state_store: "FileStateStore", llm_client: "APIMResponsesClient"):
         self.state_store = state_store
         self.llm_client = llm_client
         self.state: Dict[str, Any] = {}
@@ -530,16 +444,13 @@ async def main():
     logger.info("=" * 72)
     logger.info(f"Agent ID        : {AGENT_ID}")
     logger.info(f"State volume    : {STATE_MOUNT_PATH}")
-    logger.info(f"Foundry project : {FOUNDRY_PROJECT_ENDPOINT or '(unset)'}")
-    logger.info(f"Foundry agent   : {FOUNDRY_AGENT_NAME}")
     logger.info(f"APIM base_url   : {LLM_BASE_URL or '(unset)'}")
     logger.info(f"Model           : {LLM_MODEL}")
     logger.info("=" * 72)
 
     state_store = FileStateStore(AGENT_ID, STATE_MOUNT_PATH)
-    ai_client = FoundryResponsesClient(
+    ai_client = APIMResponsesClient(
         LLM_BASE_URL, LLM_MODEL, LLM_TOKEN_SCOPE, AGENT_INSTRUCTIONS,
-        FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_AGENT_NAME,
     )
     agent = ReflectionAgent(state_store, ai_client)
 

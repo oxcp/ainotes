@@ -1,5 +1,5 @@
 // main.bicep — Module 1: Core Infrastructure
-// Deploys a Resource Group, Blob Storage, APIM,
+// Deploys a Resource Group, shared VNet, Blob Storage with Private Link/DNS, APIM,
 // Azure Key Vault, Azure Container Registry, a Foundry (AIServices) account
 // with project, model deployment, Defender for AI, RAI policies, and the APIM
 // AI gateway, Entra ID app registration (via deployment script), and UAMI.
@@ -66,6 +66,7 @@ var identityNameWithSN = '${identityName}-${deploymentSN}'
 var keyVaultNameWithSN = '${keyVaultName}-${deploymentSN}'
 var acrNameWithSN = '${acrName}${deploymentSN}'
 var foundryResourceNameWithSN = '${foundryResourceName}-${deploymentSN}'
+var vnetNameWithSN = 'sboxvnet-${deploymentSN}'
 
 // ── Resource Group ──────────────────────────────────────────────────────────
 resource rg 'Microsoft.Resources/resourceGroups@2023-07-01' = {
@@ -82,6 +83,7 @@ module coreResources 'core.bicep' = {
   scope: rg
   params: {
     location: location
+    vnetName: vnetNameWithSN
     storageAccountName: storageAccountNameWithSN
     apimName: apimNameWithSN
     apimPublisherEmail: apimPublisherEmail
@@ -101,6 +103,11 @@ module coreResources 'core.bicep' = {
 
 output resourceGroupName string = rg.name
 output storageAccountName string = coreResources.outputs.storageAccountName
+output vnetId string = coreResources.outputs.vnetId
+output aksSubnetId string = coreResources.outputs.aksSubnetId
+output acaSubnetId string = coreResources.outputs.acaSubnetId
+output blobPrivateEndpointId string = coreResources.outputs.blobPrivateEndpointId
+output blobPrivateDnsZoneId string = coreResources.outputs.blobPrivateDnsZoneId
 output apimServiceUrl string = coreResources.outputs.apimServiceUrl
 output identityClientId string = coreResources.outputs.identityClientId
 output keyVaultName string = coreResources.outputs.keyVaultName

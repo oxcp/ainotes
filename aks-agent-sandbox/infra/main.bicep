@@ -2,6 +2,10 @@ targetScope = 'resourceGroup'
 
 param location string = 'eastus2'
 param clusterName string
+@description('AKS-managed node resource group name. Can only be set when creating the cluster.')
+@minLength(1)
+@maxLength(90)
+param nodeResourceGroupName string = 'rg-${clusterName}-nodes'
 param kubernetesVersion string = '1.35'
 param nodePoolName string = 'katapool'
 param vmSize string = 'Standard_D4as_v6'
@@ -130,6 +134,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-08-01' = {
   }
   properties: {
     dnsPrefix: clusterName
+    nodeResourceGroup: nodeResourceGroupName
     kubernetesVersion: kubernetesVersion
     enableRBAC: true
     oidcIssuerProfile: {

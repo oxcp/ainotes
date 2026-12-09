@@ -32,7 +32,13 @@ state continuity.
 > **Note:** Run all commands in this README from this module's root directory (`agenthost/module-04/`).
 
 1. Module-01 is deployed and the `deploymentSN` tag is present on the resource group.
-2. The agent container image built in Module-03 is available for reuse in this module.
+2. The agent image `agent-host:${IMAGE_TAG:-latest}` is available in the Module-01 ACR. If skipping Module-03, run the following from this module **before deploying the agent**; this build does not require AKS:
+
+```bash
+bash ../module-03/build-container-image.sh
+```
+
+   Use the same `IMAGE_TAG` when building and deploying if overriding `latest`.
 3. The Azure CLI is installed.
 4. The Container Apps extension is installed and upgraded with preview support enabled:
 
@@ -94,124 +100,34 @@ In the Azure portal, open your resource group to confirm the SandboxGroup was cr
 > [!important]
 > **If the Storage account created in Module-01 has public network access disabled, the ACA SandboxGroup must have private network connectivity to the Blob endpoint before the agent can read or write its persisted state.**
 
-To simplify the workshop, we reuse the AKS-managed VNet created in Module-03 rather than create a new VNet for this module.
+Module-01 already created `aca-subnet` (`10.40.32.0/23`) in the shared `sboxvnet-<SN>` VNet, delegated it to `Microsoft.App/environments`, and added the Blob Private Endpoint and DNS connectivity to that VNet. Here, only add a VNet connection from the SandboxGroup just created to `aca-subnet`. No AKS deployment, subnet delegation, VNet/subnet creation, or Private Endpoint/DNS provisioning is needed here.
 
-Module-03 already linked AKS managed VNet to the Blob Private DNS zone and created the
-Blob Private Endpoint. We reuse this Blob Private Endpoint in Module-04.
-Create a new, dedicated subnet for ACA Sandboxes in the AKS managed VNet and connect
-the SandboxGroup to that subnet:
-
-1. In the Azure portal, open the **AKS node resource group** and select the
-	AKS-managed VNet used in Module-03.
-2. Create a new subnet named `aca-subnet`. Use a free, non-overlapping address
-	range and keep it separated from both the AKS node subnet and
-	`snet-private-endpoints`.
-
-![module-04-ACA-add-aca-subnet](../pic/module-04-ACA-add-aca-subnet.png)
-
-After creating the subnet, you should see `aca-subnet` in the subnet list:
-![module-04-ACA-list-aca-subnet](../pic/module-04-ACA-list-aca-subnet.png)
-
-Now delegate the subnet `aca-subnet` to Azure Container Apps so it can be used by a Container Apps environment.
-
-**Configure the delegation:**
+1. Verify the Module-01 delegation in the **workshop resource group**. If it is missing, redeploy Module-01 before continuing.
 
 ```bash
 RESOURCE_GROUP="rg-agenthost-workshop"
 
-SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
-AKS_NAME="aks-agenthost-${SN}"
+SN=$(az group show --resource-group "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv | tr -d '\r\n')
+VNET_NAME="sboxvnet-${SN}"
 
-NODE_RESOURCE_GROUP=$(az aks show --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --query nodeResourceGroup --output tsv | tr -d "\r\n")
-
-VNET_NAME=$(az network vnet list --resource-group "$NODE_RESOURCE_GROUP" --query "[0].name" --output tsv | tr -d "\r\n")
-
-az network vnet subnet update \
-  --resource-group $NODE_RESOURCE_GROUP \
-  --vnet-name $VNET_NAME \
-  --name aca-subnet \
-  --delegations Microsoft.App/environments
-```
-
-**Expected output:**
-
-```json
-{
-  "addressPrefix": "10.225.1.0/24",
-  "defaultOutboundAccess": false,
-  "delegations": [
-    {
-      "actions": [
-        "Microsoft.Network/virtualNetworks/subnets/join/action"
-      ],
-      "etag": "<etag>",
-      "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
-      "name": "0",
-      "provisioningState": "Succeeded",
-      "resourceGroup": "<node-resource-group>",
-      "serviceName": "Microsoft.App/environments",
-      "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
-    }
-  ],
-  "etag": "<etag>",
-  "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet",
-  "name": "aca-subnet",
-  "privateEndpointNetworkPolicies": "Disabled",
-  "privateLinkServiceNetworkPolicies": "Enabled",
-  "provisioningState": "Succeeded",
-  "resourceGroup": "<node-resource-group>",
-  "type": "Microsoft.Network/virtualNetworks/subnets"
-}
-
-```
-
-Verify that the `Microsoft.App/environments` service delegation was added. In the output you should see:
-```
-"serviceName": "Microsoft.App/environments"
-```
-
-
-**Check the delegation:**
-
-```bash
 az network vnet subnet show \
-  --resource-group $NODE_RESOURCE_GROUP \
-  --vnet-name $VNET_NAME \
-  -n aca-subnet \
-  --query delegations
+  --resource-group "$RESOURCE_GROUP" \
+  --vnet-name "$VNET_NAME" \
+  --name aca-subnet \
+  --query 'delegations[].serviceName'
 ```
 
 **Expected output:**
 
 ```json
 [
-  {
-    "actions": [
-      "Microsoft.Network/virtualNetworks/subnets/join/action"
-    ],
-    "etag": "<etag>",
-    "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
-    "name": "0",
-    "provisioningState": "Succeeded",
-    "resourceGroup": "<node-resource-group>",
-    "serviceName": "Microsoft.App/environments",
-    "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
-  }
-]
-
-```
-The output must include:
-```json
-[
-  {
-    "serviceName": "Microsoft.App/environments"
-  }
+  "Microsoft.App/environments"
 ]
 ```
 
 
-3. In the ACA Sandbox portal at `https://sandboxes.azure.com/`, open the workshop
-	SandboxGroup and connect it to the AKS-managed VNet and `aca-subnet`.
+2. In the ACA Sandbox portal at `https://sandboxes.azure.com/`, open the workshop
+	SandboxGroup and connect it to `sboxvnet-<SN>` and `aca-subnet` in the workshop resource group.
 
 Sign in to `https://sandboxes.azure.com/` with your Azure identity to open the ACA Sandbox portal, and switch to your sandbox group:
 
@@ -222,7 +138,7 @@ In the **Networking** tab, add VNET connection for the ACA SandboxGroup to `aca-
 ![module-04-ACA-vnet-connection-SG-to-blob](../pic/module-04-ACA-vnet-connection-SG-to-blob.png)
 
 
-4. Confirm that the SandboxGroup reports the VNet connection as ready before
+3. Confirm that the SandboxGroup reports the VNet connection as ready before
 	creating or restarting sandbox instances.
 
 After the connection is created, you should see:
@@ -230,7 +146,7 @@ After the connection is created, you should see:
 ![module-04-ACA-vnet-connection-created](../pic/module-04-ACA-vnet-connection-created.png)
 
 > [!note]
-> - The Private Endpoint remains in `snet-private-endpoints`; ACA
+> - The Module-01 Private Endpoint remains in `private-link-subnet`; ACA
 > Sandboxes run in `aca-subnet` and reach that Private Endpoint over the shared
 > VNet. The existing `privatelink.blob.core.windows.net` Private DNS zone link
 > makes the standard Blob hostname resolve to the private IP.
@@ -273,8 +189,6 @@ Scroll down to "Additional Details" to configure environment variables. Configur
 |---|---|---|
 | AGENT_ID | agent-host-on-aca | Logical agent identifier. Also determines the Blob state file name as `<AGENT_ID>.json`. |
 <!-- | AGENT_STORAGE_ACCOUNT | stcagenthostf28a14 | Module-01 Storage account name used by the agent to persist chat state in Blob. | -->
-<!-- | FOUNDRY_PROJECT_ENDPOINT | `https://foundry-agenthost-f28a14.services.ai.azure.com/api/projects/maf-agent-prj` | Foundry project endpoint used for catalog registration and project-scoped agent operations. Find the project endpoint value in your Microsoft Foundry project Home page. |
-| FOUNDRY_AGENT_NAME | agenthost-reflection-agent-on-aca | Agent name shown in the Foundry catalog. | -->
 
 For example, configure the `AGENT_ID` variable as shown below:
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png)
@@ -346,8 +260,7 @@ A hyperlink appears at the top of the UI. Click it to open the agent chat interf
 
 ![module-04-agent-chat-portal](../pic/module-04-agent-chat-portal.png)
 
-<!-- In your Microsoft Foundry project portal, open the Agent catalog. You should see that the agent running on ACA Sandbox is registered and appears with type `Prompt`:
-![module-04-agent-in-foundry-portal](../pic/module-04-agent-in-foundry-portal.png) -->
+The agent calls models through APIM; it does not register an agent in the Foundry catalog.
 
 After several rounds of conversation, return to the agent sandbox console and verify that the chat history has been saved correctly.
 

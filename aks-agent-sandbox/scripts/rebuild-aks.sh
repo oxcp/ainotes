@@ -54,13 +54,15 @@ expected_subnet_id="/subscriptions/$subscription_id/resourceGroups/$RESOURCE_GRO
 vnet_location="$(az network vnet show -g "$RESOURCE_GROUP" -n sboxvnet --query location -o tsv)"
 [[ "${vnet_location,,}" == "${LOCATION,,}" ]] ||
   die "LOCATION must match the retained lab VNet region."
-node_resource_group="MC_${RESOURCE_GROUP}_${CLUSTER_NAME}_${LOCATION}"
+node_resource_groups=("$NODE_RESOURCE_GROUP" "MC_${RESOURCE_GROUP}_${CLUSTER_NAME}_${LOCATION}")
 if [[ -n "$clusters" ]]; then
-  node_resource_group="$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER_NAME" \
-    --query nodeResourceGroup -o tsv)"
+  node_resource_groups=("$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER_NAME" \
+    --query nodeResourceGroup -o tsv)")
 fi
-[[ -n "$node_resource_group" && "${node_resource_group,,}" != "${RESOURCE_GROUP,,}" ]] ||
-  die "AKS-managed node resource group is missing or equals the retained lab group."
+for node_resource_group in "${node_resource_groups[@]}"; do
+  [[ -n "$node_resource_group" && "${node_resource_group,,}" != "${RESOURCE_GROUP,,}" ]] ||
+    die "AKS-managed node resource group is missing or equals the retained lab group."
+done
 for binding in agent snapshot-broker; do
   az identity show -g "$RESOURCE_GROUP" -n "${CLUSTER_NAME}-$binding" \
     --query id -o tsv
@@ -77,6 +79,7 @@ storage_account="$(az deployment group show -g "$RESOURCE_GROUP" -n agent-sandbo
 az acr show -g "$RESOURCE_GROUP" -n "$acr_name" --query id -o tsv
 az storage account show -g "$RESOURCE_GROUP" -n "$storage_account" --query id -o tsv
 echo "Target: $expected_cluster_id"
+echo "Node resource group for the recreated cluster: $NODE_RESOURCE_GROUP"
 echo "WARNING: all AKS workloads, extensions and in-memory sessions will be lost."
 echo "Foundry, APIM, ACR/images, Blob data, VNet and lab identities will be retained."
 
@@ -112,16 +115,18 @@ while true; do
     *) die "Unexpected AKS deletion state '$state'; inspect Azure before continuing." ;;
   esac
 done
-while true; do
-  group_exists="$(az group exists -n "$node_resource_group")"
-  case "$group_exists" in
-    false) break ;;
-    true)
-      echo "[$(date '+%H:%M:%S')] Waiting for AKS-managed group $node_resource_group deletion (elapsed $((SECONDS - started))s)"
-      sleep 30
-      ;;
-    *) die "Unexpected node resource group existence result '$group_exists'." ;;
-  esac
+for node_resource_group in "${node_resource_groups[@]}"; do
+  while true; do
+    group_exists="$(az group exists -n "$node_resource_group")"
+    case "$group_exists" in
+      false) break ;;
+      true)
+        echo "[$(date '+%H:%M:%S')] Waiting for AKS-managed group $node_resource_group deletion (elapsed $((SECONDS - started))s)"
+        sleep 30
+        ;;
+      *) die "Unexpected node resource group existence result '$group_exists'." ;;
+    esac
+  done
 done
 rm -f -- \
   "$ROOT/.lab/snapshot-name" \
@@ -138,6 +143,7 @@ az aks create \
   -g "$RESOURCE_GROUP" \
   -n "$CLUSTER_NAME" \
   --location "$LOCATION" \
+  --node-resource-group "$NODE_RESOURCE_GROUP" \
   --kubernetes-version "$KUBERNETES_VERSION" \
   --dns-name-prefix "$CLUSTER_NAME" \
   --tier free \

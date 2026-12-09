@@ -36,7 +36,7 @@ if [[ -z "${DEPLOYMENT_SN:-}" ]]; then
 fi
 
 DEPLOYMENT_NAME="main-${DEPLOYMENT_SN}"
-BICEP_PATH="./main.bicep"
+BICEP_PATH="$SCRIPT_DIR/main.bicep"
 
 echo "==> Deploying main.bicep (single-step Bicep provisioning)"
 echo "    Resource Group  : $RESOURCE_GROUP"

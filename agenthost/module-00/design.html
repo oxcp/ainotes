@@ -1192,7 +1192,7 @@
         <div class="bp-caption stagger">
           <div class="reveal"><b>ToB</b> - customize isolation, networking, compliance controls, and integration.</div>
           <div class="reveal"><b>ToC</b> - tune SKUs, Spot pools, warm capacity, and hibernation for economics.</div>
-          <div class="reveal"><b>Lifecycle</b> - stable Sandbox identity while compute can pause or disappear.</div>
+          <div class="reveal"><b>Lifecycle</b> - stable Sandbox identity while compute can pause or disappear; build the image separately with <code>build-container-image.sh</code>.</div>
         </div>
       </div>
       <span class="slide-number">10 / 21</span>
@@ -1225,8 +1225,8 @@
         </div>
         <div class="bp-caption stagger">
           <div class="reveal"><b>Isolation</b> - each sandbox runs inside its own service-managed secure boundary.</div>
-          <div class="reveal"><b>Economics</b> - idle sandboxes scale to zero while state remains in Blob.</div>
-          <div class="reveal"><b>Positioning</b> - persistent agents; Dynamic Sessions remains the short-lived option.</div>
+          <div class="reveal"><b>Economics / positioning</b> - idle sandboxes scale to zero while state remains in Blob; persistent agents, versus short-lived Dynamic Sessions.</div>
+          <div class="reveal"><b>Network</b> - Module 01 supplies <code>sboxvnet-&lt;SN&gt;</code>, ACA subnet delegation and Blob Private Link/DNS. Only connect this group to <code>aca-subnet</code>; no AKS required.</div>
         </div>
       </div>
       <span class="slide-number">11 / 21</span>
@@ -1238,10 +1238,10 @@
         <h2 class="reveal">Six core modules. Then put agents to work together.</h2>
         <div class="timeline stagger">
           <article class="module reveal"><h3>00<br>Introduction</h3><p>Problem framing and architecture overview.</p><span class="time">10 MIN</span></article>
-          <article class="module reveal"><h3>01<br>Core infra</h3><p>Resource group, Blob, APIM, Entra ID, Key Vault.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>01<br>Core infra</h3><p>Shared VNet/subnets, Blob Private Link/DNS, APIM, identities.</p><span class="time">30 MIN</span></article>
           <article class="module reveal"><h3>02<br>Foundry</h3><p>Managed host agent, state, and scale-to-zero.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>03<br>AKS</h3><p>Kata isolation and Sandbox CRD lifecycle.</p><span class="time">40 MIN</span></article>
-          <article class="module reveal"><h3>04<br>ACA</h3><p>Service-managed sandbox isolation and scaling.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>03<br>AKS</h3><p>Separate image build, shared aks-subnet, Kata and Sandbox lifecycle.</p><span class="time">40 MIN</span></article>
+          <article class="module reveal"><h3>04<br>ACA</h3><p>Connect SandboxGroup to the predelegated aca-subnet. Direct from 01: build image first, no AKS.</p><span class="time">30 MIN</span></article>
           <article class="module reveal"><h3>05<br>Summary and Resource Cleanup</h3><p>Selection guidance, cost optimization, and resource cleanup when not continuing with Module-06 or after completing it.</p><span class="time">5 MIN</span></article>
         </div>
         <p class="callout reveal"><strong>Optional extension 06 (60 minutes):</strong> <a href="#slide-13">Multi-Agent Business Scenarios</a> builds on Modules 01/04: five ACA Sandboxes, A2A collaboration, LangGraph orchestration, and relational + vector data.</p>

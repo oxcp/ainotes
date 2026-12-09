@@ -16,6 +16,7 @@ Provision the shared Azure infrastructure used by all three agent hosting soluti
 - Entra ID App Registration
 - User-Assigned Managed Identity
 - Microsoft Foundry (AIServices) account
+- Shared VNet `sboxvnet-<SN>` and Blob Private Link connectivity
 
 The Foundry account ships with:
 
@@ -35,6 +36,7 @@ The Foundry account ships with:
 - Deploy `gpt-5.4-mini` (capacity 50) and enable Defender for AI
 - Apply the `Microsoft.Default` and `Microsoft.DefaultV2` RAI policies
 - Expose Foundry inference through APIM as an AI gateway (backend + RBAC + API/policy)
+- Reuse shared subnets for AKS and ACA Sandboxes, with Blob Private Endpoint and DNS provisioned before either runtime
 
 ---
 
@@ -186,6 +188,25 @@ After the template deployed, you have a resource group created with below resour
 > 11. **APIM backend** `foundry-backend`, which points to the Foundry project endpoint and validates the backend TLS certificate and hostname.
 > 12. **APIM API** `workshop-ai-gateway` at path `/foundry`, with subscription keys disabled and two operations: `responses` (`POST /openai/v1/responses`) and `get-response` (`GET /responses/{response-id}`).
 > 13. **APIM API policy** that validates the caller's Entra ID token with `validate-jwt`, selects `foundry-backend`, and authenticates to Foundry as the APIM system-assigned managed identity through `authentication-managed-identity` using the `https://ai.azure.com` resource.
+> 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
+> 15. **Blob Private Endpoint** in `private-link-subnet`, plus the `privatelink.blob.core.windows.net` Private DNS zone, VNet link, and DNS zone group. This does **not** change the Storage account's public network access policy. Private blob/container access and public network access are separate settings.
+
+### Shared networking and Blob Private Link
+
+The normal `setup.sh` / `core.bicep` deployment already provisions this connectivity and the `Microsoft.App/environments` delegation on `aca-subnet`; no AKS cluster is required. Modules 03 and 04 reuse `sboxvnet-<SN>` instead of creating runtime-specific VNets. Module 04 only adds a SandboxGroup VNet connection. Module 03 creates the AKS node resource group as `<RESOURCE_GROUP>-aks-node-<SN>` (for example, `rg-agenthost-workshop-aks-node-abc123`); the shared VNet remains in the workshop resource group.
+
+The VNet uses the same deployment suffix as the other resources, for example `sboxvnet-abc123` for the resource group's `deploymentSN=abc123` tag.
+
+> [!CAUTION]
+> Redeploying creates the suffixed VNet; it does not rename an existing unsuffixed VNet or move its AKS/ACA connections. Plan migration or recreation of dependent workloads before switching networks.
+
+For **repair/reapply only**, run from this module:
+
+```bash
+bash deploy-storage-private-link.sh
+```
+
+The helper reuses the existing shared VNet and `private-link-subnet`; it has no AKS dependency. From either connected runtime, the standard `https://<storage-account>.blob.core.windows.net` hostname resolves through Private DNS to the Blob Private Endpoint. Data-plane RBAC is still required.
 
 > [!note]
 > After the template deployment, you can retrieve the property values you need with commands as below:
@@ -300,7 +321,9 @@ To configure APIM as the Foundry project's native AI gateway, complete the follo
 |---|---|
 | `setup.sh` | One-step wrapper that runs the `main.bicep` subscription deployment (`az deployment sub create`) and prints the outputs |
 | `main.bicep` | Bicep subscription-scoped entry point (creates Resource Group, calls core.bicep) |
-| `core.bicep` | Bicep IaC template for all shared Azure resources (Storage, APIM Basic v2, Key Vault, ACR, UAMI) **and** the Foundry stack (account, project, `gpt-5.4-mini`, Defender for AI, APIM AI gateway) |
+| `core.bicep` | Bicep IaC template for all shared Azure resources (VNet/subnets, Blob Private Link/DNS, Storage, APIM Basic v2, Key Vault, ACR, UAMI) **and** the Foundry stack (account, project, `gpt-5.4-mini`, Defender for AI, APIM AI gateway) |
+| `deploy-storage-private-link.sh` | Repair/reapply helper for Blob Private Link in the existing shared VNet; no AKS dependency |
+| `storage-private-link.bicep` | Blob Private Endpoint, Private DNS zone, VNet link, and DNS zone group; deployed by default from `core.bicep` |
 
 ---
 ## Next Step

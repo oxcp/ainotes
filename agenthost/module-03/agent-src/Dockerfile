@@ -24,7 +24,6 @@ RUN groupadd -r agent && useradd -r -g agent agent
 WORKDIR /app
 COPY --from=builder /app/deps /app/deps
 COPY app/ ./app/
-#COPY app/.env ./app/.env
 COPY lifecycle-hook.sh ./lifecycle-hook.sh
 RUN chmod +x /app/lifecycle-hook.sh
 

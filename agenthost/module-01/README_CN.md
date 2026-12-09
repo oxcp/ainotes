@@ -16,6 +16,7 @@
 - Entra ID 应用注册
 - 用户分配的托管标识
 - Microsoft Foundry (AIServices) 帐户
+- 共享 VNet `sboxvnet-<SN>` 及 Blob Private Link 连接
 
 Foundry 帐户附带：
 
@@ -35,6 +36,7 @@ Foundry 帐户附带：
 - 部署 `gpt-5.4-mini`（容量 50）并启用 Defender for AI
 - 应用 `Microsoft.Default` 和 `Microsoft.DefaultV2` RAI 策略
 - 通过 APIM 将 Foundry 推理公开为 AI 网关（后端 + RBAC + API/策略）
+- 为 AKS 和 ACA Sandboxes 复用共享子网，在部署运行时之前预配 Blob Private Endpoint 和 DNS
 
 ---
 
@@ -186,6 +188,25 @@ Next:
 > 11. **APIM 后端** `foundry-backend`，指向 Foundry 项目终结点，并验证后端 TLS 证书和主机名。
 > 12. 路径为 `/foundry` 的 **APIM API** `workshop-ai-gateway`，禁用订阅密钥，并包含两个操作：`responses` (`POST /openai/v1/responses`) 和 `get-response` (`GET /responses/{response-id}`)。
 > 13. **APIM API 策略**：使用 `validate-jwt` 验证调用方的 Entra ID 令牌、选择 `foundry-backend`，并通过 `authentication-managed-identity` 使用 `https://ai.azure.com` 资源，以 APIM 的系统分配托管标识向 Foundry 进行身份验证。
+> 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
+> 15. **Blob Private Endpoint** 位于 `private-link-subnet`，并配置 `privatelink.blob.core.windows.net` Private DNS 区域、VNet 链接及 DNS 区域组。这**不会**改变 Storage 帐户的公共网络访问策略。Blob/容器的私有访问权限与公共网络访问是不同设置。
+
+### 共享网络与 Blob Private Link
+
+正常执行 `setup.sh` / `core.bicep` 已部署这些连接，并将 `aca-subnet` 委派给 `Microsoft.App/environments`，无需 AKS 群集。模块 03 和 04 复用 `sboxvnet-<SN>`，不再创建运行时专用的 VNet。模块 04 只添加 SandboxGroup VNet 连接。模块 03 将 AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`（例如 `rg-agenthost-workshop-aks-node-abc123`）；共享 VNet 仍位于研讨会资源组中。
+
+VNet 与其它资源使用相同的部署后缀，例如资源组标记为 `deploymentSN=abc123` 时，VNet 名称为 `sboxvnet-abc123`。
+
+> [!CAUTION]
+> 重新部署会创建带后缀的 VNet，不会重命名已有的无后缀 VNet，也不会迁移其 AKS/ACA 连接。切换网络之前，请先规划依赖工作负载的迁移或重建。
+
+**仅在修复或重新应用时**，从本模块运行：
+
+```bash
+bash deploy-storage-private-link.sh
+```
+
+辅助脚本复用已有的共享 VNet 和 `private-link-subnet`，不依赖 AKS。在任一已连接的运行时中，标准 `https://<storage-account>.blob.core.windows.net` 主机名通过 Private DNS 解析为 Blob Private Endpoint。仍需数据平面 RBAC 授权。
 
 > [!note]
 > 模板部署后，可使用以下命令检索所需的属性值：
@@ -300,7 +321,9 @@ curl -s -X POST \
 |---|---|
 | `setup.sh` | 运行 `main.bicep` 订阅部署（`az deployment sub create`）并输出结果的一步式包装器 |
 | `main.bicep` | Bicep 订阅范围入口点（创建资源组并调用 core.bicep） |
-| `core.bicep` | 所有共享 Azure 资源（Storage、APIM Basic v2、Key Vault、ACR、UAMI）**以及** Foundry 堆栈（帐户、项目、`gpt-5.4-mini`、Defender for AI、APIM AI 网关）的 Bicep IaC 模板 |
+| `core.bicep` | 所有共享 Azure 资源（VNet/子网、Blob Private Link/DNS、Storage、APIM Basic v2、Key Vault、ACR、UAMI）**以及** Foundry 堆栈（帐户、项目、`gpt-5.4-mini`、Defender for AI、APIM AI 网关）的 Bicep IaC 模板 |
+| `deploy-storage-private-link.sh` | 在已有共享 VNet 中修复或重新应用 Blob Private Link 的辅助脚本，不依赖 AKS |
+| `storage-private-link.bicep` | Blob Private Endpoint、Private DNS 区域、VNet 链接及 DNS 区域组；由 `core.bicep` 默认部署 |
 
 ---
 ## 下一步

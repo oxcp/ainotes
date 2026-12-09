@@ -3,7 +3,7 @@ set -euo pipefail
 
 trap 'status=$?; printf "ERROR: toolbox verification failed at line %s (exit %s).\n" "$LINENO" "$status" >&2; exit "$status"' ERR
 
-for tool in az git curl jq azd kubectl dpkg awk bash aca openssl timeout; do
+for tool in az git curl jq azd kubectl dpkg awk bash aca openssl timeout realpath find sort sha256sum sed; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "ERROR: required command '${tool}' is not in PATH." >&2
     exit 1
@@ -76,6 +76,28 @@ if [[ "${TIMEOUT_VERSION}" != *'GNU coreutils'* ]]; then
   echo "ERROR: Module-06 requires GNU timeout (coreutils)." >&2
   exit 1
 fi
+
+echo "=== GNU realpath ==="
+REALPATH_VERSION="$(realpath --version)"
+printf '%s\n' "${REALPATH_VERSION}"
+if [[ "${REALPATH_VERSION}" != *'GNU coreutils'* ]] || ! realpath -m -- . >/dev/null; then
+  echo "ERROR: Module-06 cleanup requires GNU realpath with -m support (coreutils)." >&2
+  exit 1
+fi
+
+for tool in find sort sha256sum; do
+  echo "=== GNU ${tool} ==="
+  TOOL_VERSION="$("${tool}" --version)"
+  printf '%s\n' "${TOOL_VERSION}"
+  if [[ "${TOOL_VERSION}" != *GNU* ]]; then
+    echo "ERROR: Module-06 cleanup requires GNU ${tool} (findutils/coreutils)." >&2
+    exit 1
+  fi
+done
+
+echo "=== sed ==="
+sed --version
+sed -n '' </dev/null
 
 echo "=== Bicep ==="
 BICEP_VERSION_OUTPUT="$(az bicep version)"

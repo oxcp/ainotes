@@ -321,6 +321,7 @@ cp .env.example .env
 
 **Before provisioning infrastructure, edit `.env`:**
 - Provisioning requires an unused resource group. Choose a new `RESOURCE_GROUP`; do not reuse a group that already contains other resources.
+- The AKS-managed node resource group defaults to `rg-${CLUSTER_NAME}-nodes` (`rg-aks-agent-sandbox-lab-nodes` with the sample cluster name). AKS creates this resource group automatically; do not pre-create it. The [AKS rebuild script](scripts/rebuild-aks.sh) uses the configured name for the replacement cluster and destroys existing cluster workloads.
 - `LOCATION` defaults to `eastus2`.
 - `FOUNDRY_LOCATION` and `AMR_LOCATION` each independently default to `westus3`; verify regional availability and model/version/capacity.
 - Node counts, VM size, namespace, reserve size, image repository/tag and waits are configurable; Bicep defines the VNet name and section 3 address plan.
