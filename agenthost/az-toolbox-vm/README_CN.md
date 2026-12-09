@@ -98,9 +98,9 @@ ssh-keygen -t rsa -b 4096 -f ~/.ssh/toolbox_rsa
 
 已有 VNet 必须与 VM 位于同一订阅和区域。请选择兼容 VM NIC 且至少有一个可用地址的 IPv4 子网，不要使用保留的服务专用子网或不兼容的委派子网。你需要确保已有网络安全规则出站 DNS/HTTPS 可访问首次启动所需的下载端点。
 
-### 仅专用网络与入站访问
+### 公共 IP 与入站访问
 
-选择不创建Public IP时，不会部署公共 IP 资源，也不会在 NIC 上关联公共 IP。通过SSH 连接到toolbox VM，需要依赖现有的专用路由，例如单独建立的对等互连/VPN 或 Bastion 连接。
+Azure 门户部署界面默认开启并创建 Standard 静态公共 IPv4，不在界面上提供关闭选项，以确保 VM 具备公网出站访问能力。如需仅专用网络（Private-only）部署，可通过 Bicep 或 ARM CLI 显式传入 `createPublicIp=false`；此时不会部署公共 IP 资源，通过 SSH 连接到 toolbox VM 需要依赖现有的专用路由（例如对等互连/VPN 或 Bastion），且首次启动工具安装仍需要显式出站通道（例如 NAT 网关）。
 
 新建网络时，模板添加一条入站规则，允许配置的 SSH 源 IP/CIDR 访问 TCP 22 端口。其它 Azure 默认 NSG 入站规则保持不变，例如：允许来自 `VirtualNetwork` 和 `AzureLoadBalancer` 服务标记的入站流量，其他未匹配允许规则的入站流量仍由默认的 `DenyAllInBound` 规则拒绝。默认出站 NSG 规则保持启用。
 

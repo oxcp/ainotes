@@ -55,6 +55,9 @@ test('ARM, Bicep and Portal parameter names agree without a Python option', () =
   assert.deepEqual(Object.keys(ui.outputs.parameters).sort(), parameters);
   assert.doesNotMatch(bicep + JSON.stringify(ui), /installPython/);
   const controls = ui.properties.steps.flatMap((step) => step.elements);
+  assert.equal(controls.some((control) => control.name === 'createPublicIp'), false);
+  assert.equal(ui.outputs.parameters.createPublicIp, true);
+  assert.equal(arm.parameters.createPublicIp.defaultValue, true);
   for (const control of controls) {
     if (!arm.parameters[control.name] || control.defaultValue === undefined) continue;
     const options = control.constraints?.allowedValues;

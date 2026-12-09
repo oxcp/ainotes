@@ -96,9 +96,9 @@ Supply the complete contents of the generated `~/.ssh/toolbox_rsa.pub` in the co
 
 The existing VNet must be in the same subscription and region as the VM. Choose an IPv4 subnet compatible with VM NICs, with at least one free address; do not use a reserved service subnet or an incompatible delegated subnet. Ensure the existing network security rules allow outbound DNS/HTTPS access to the download endpoints required during first boot.
 
-### Private-only networking and inbound access
+### Public IP and inbound access
 
-If you choose not to create a public IP, no public IP resource or NIC public-IP association is deployed. Connecting to the toolbox VM over SSH requires existing private routing, such as peering/VPN or Bastion connectivity established separately.
+The Azure Portal deployment UI always enables and creates a Standard static public IPv4 address without exposing a toggle, ensuring the VM has explicit outbound internet access. For a private-only deployment, pass `createPublicIp=false` explicitly via Bicep or ARM CLI; no public IP resource or NIC public-IP association is deployed, SSH connectivity requires existing private routing (such as peering/VPN or Bastion), and first-boot tool installation still requires explicit outbound access (such as a NAT gateway).
 
 For new networks, the template adds an inbound rule allowing TCP port 22 from the configured SSH source IP/CIDR. Other Azure default NSG inbound rules remain unchanged: for example, inbound traffic from the `VirtualNetwork` and `AzureLoadBalancer` service tags is allowed, while inbound traffic that does not match an allow rule is still denied by the default `DenyAllInBound` rule. Default outbound NSG rules remain enabled.
 

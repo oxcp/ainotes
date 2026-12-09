@@ -212,25 +212,6 @@
               "visible": "[equals(steps('network').networkMode, 'new')]"
             },
             {
-              "name": "createPublicIp",
-              "type": "Microsoft.Common.DropDown",
-              "label": "Public IP",
-              "defaultValue": "Create public IP",
-              "constraints": {
-                "required": true,
-                "allowedValues": [
-                  {
-                    "label": "Create public IP",
-                    "value": true
-                  },
-                  {
-                    "label": "Private-only VM",
-                    "value": false
-                  }
-                ]
-              }
-            },
-            {
               "name": "sshAllowedSource",
               "type": "Microsoft.Common.TextBox",
               "label": "Trusted SSH source IP/CIDR or service tag",
@@ -269,7 +250,7 @@
         "authenticationType": "[steps('authentication').authenticationType]",
         "sshPublicKey": "[if(equals(steps('authentication').authenticationType, 'sshPublicKey'), steps('authentication').sshPublicKey, '')]",
         "adminPassword": "[if(equals(steps('authentication').authenticationType, 'password'), steps('authentication').adminPassword, '')]",
-        "createPublicIp": "[steps('network').createPublicIp]",
+        "createPublicIp": true,
         "networkMode": "[steps('network').networkMode]",
         "existingSubnetResourceId": "[if(equals(steps('network').networkMode, 'existing'), steps('network').existingSubnet, '')]",
         "sshAllowedSource": "[if(equals(steps('network').networkMode, 'new'), steps('network').sshAllowedSource, 'VirtualNetwork')]",
