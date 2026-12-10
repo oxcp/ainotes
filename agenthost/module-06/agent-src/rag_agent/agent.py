@@ -1,11 +1,17 @@
 import asyncio
+from typing import TypedDict
 from uuid import UUID
 
 from shared.config import Settings
-from shared.contracts import Evidence, RagResult, RetrievalStrategy, StudioError
+from shared.contracts import Evidence, RagResult, RetrievalStrategy, ReviewFilter, StudioError
 from shared.database import Repository, evidence_filters
 from shared.models import Foundry
 from shared.retrieval import RETRIEVAL_PROMPT, RetrievalPlan, merge_evidence, retrieval_sources
+
+
+class _SearchOptions(TypedDict, total=False):
+    review_filter: ReviewFilter
+    metadata_only: bool
 
 
 class RagAgent:
@@ -90,14 +96,18 @@ class RagAgent:
         async def search_one(search, vector):
             async with gate:
                 filenames = sources[search.source]["filenames"]
+                options: _SearchOptions = {}
+                if search.review_filter:
+                    options["review_filter"] = search.review_filter
+                if search.metadata_only:
+                    options["metadata_only"] = True
                 rows = await asyncio.to_thread(
                     self.repo.search,
                     workspace,
                     vector,
                     filters,
                     filenames=filenames,
-                    **({"review_filter": search.review_filter} if search.review_filter else {}),
-                    **({"metadata_only": True} if search.metadata_only else {}),
+                    **options,
                 )
                 results = [
                     Evidence.model_validate(row)

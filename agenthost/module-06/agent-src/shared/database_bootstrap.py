@@ -111,7 +111,7 @@ def main():
     args = parser.parse_args()
     try:
         values = load_environment(args.config)
-        config = Settings(_env_file=None, **{k.lower(): v for k, v in values.items()})
+        config = Settings.model_validate({"_env_file": None, **{k.lower(): v for k, v in values.items()}})
         bootstrap(config, migrate=args.migrate)
     except Exception:
         # Connection errors/validation values may contain credentials. Do not emit exception details.

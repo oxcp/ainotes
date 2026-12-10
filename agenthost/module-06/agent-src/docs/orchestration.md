@@ -81,6 +81,12 @@ for every selected series; sparse SQL UNION sections are not filled with zeros o
 Invalid cells report their source, row and column for the existing correction attempt. For monthly
 financial metrics, SQL is prompted to return totals and margins in the same row; an explicitly requested
 separate margin table remains a distinct visualization from the sales/profit chart.
+Boolean comparison flags belong in the answer, not numeric chart/table series. A null initial
+month-over-month comparison is unavailable, not false or zero. Rejected value columns report their
+names and the available numeric alternatives for correction. If the bounded correction still leaves
+an invalid chart selection, independently valid selections from that final batch are retained with
+an explicit `INVALID_CHART` partial-run error; they still undergo evidence review. Invalid selections
+are omitted, never repaired by coercing flags or filling nulls.
 When review retrieval is empty but SQL succeeds, generation and review are instructed to preserve scoped
 statistics, disclose missing quotations, and label suggested investigations as statistical recommendations,
 not observed complaint themes. Unsupported claims still fail review.

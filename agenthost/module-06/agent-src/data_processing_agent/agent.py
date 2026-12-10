@@ -6,13 +6,13 @@ import json
 import re
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from itertools import islice
 from pathlib import Path
 from threading import Event
-from typing import Any, BinaryIO, Literal
+from typing import Any, Literal
 from uuid import UUID
 
 import tiktoken
@@ -278,20 +278,20 @@ class DataProcessingAgent:
             spool_bytes = 0
             count = 0
 
-            def write_record(stream: BinaryIO, chunk: dict):
+            def write_record(write: Callable[[bytes], int], chunk: dict):
                 nonlocal spool_bytes
                 encoded = (json.dumps(chunk, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
                 spool_bytes += len(encoded)
                 if spool_bytes > self.config.max_ingestion_spool_bytes:
                     raise StudioError("SPOOL_LIMIT", "File exceeds ingestion temporary-storage budget.", 413)
-                stream.write(encoded)
+                write(encoded)
 
             async def stage(chunk: dict):
                 nonlocal count
                 count += 1
                 if count > self.config.max_chunks:
                     raise StudioError("CHUNK_LIMIT", "Dataset exceeds embedding chunk limit.", 413)
-                write_record(prepared, chunk)
+                write_record(prepared.write, chunk)
                 if count % 256 == 0:
                     emit("chunking", f"Prepared {count} chunks...")
                     await asyncio.sleep(0)
@@ -354,7 +354,7 @@ class DataProcessingAgent:
                 vectors = await self.model.embed([c["content"] for c in batch])
                 for chunk, vector in zip(batch, vectors, strict=True):
                     chunk["embedding"] = vector
-                    write_record(embedded, chunk)
+                    write_record(embedded.write, chunk)
                 completed += len(batch)
                 emit("embedding", f"Embedded {completed}/{count} chunks...")
                 await asyncio.sleep(0)

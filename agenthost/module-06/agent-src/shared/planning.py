@@ -136,12 +136,12 @@ def file_family(name: str) -> tuple[str, str]:
 
 
 def inventory_summary(documents: list[dict], datasets: list[dict]) -> dict:
-    files = {}
+    files: dict[tuple[str, str], dict] = {}
     for doc in documents:
         name, layout = file_family(doc["filename"])
-        key = (name, layout)
+        file_key = (name, layout)
         group = files.setdefault(
-            key,
+            file_key,
             {
                 "family": name[:160],
                 "layout": layout,
@@ -154,13 +154,13 @@ def inventory_summary(documents: list[dict], datasets: list[dict]) -> dict:
             group["example_filenames"].append(doc["filename"][:200])
         group["statuses"][doc["processing_status"]] += 1
         group["parts_in_snapshot"] += 1
-    tables = {}
+    tables: dict[tuple[str, str, tuple[str, ...]], dict] = {}
     for dataset in datasets:
         columns = tuple(c["name"][:64] for c in dataset["schema_json"][:30])
         name, layout = file_family(dataset["name"])
-        key = (name, layout, columns)
+        table_key = (name, layout, columns)
         group = tables.setdefault(
-            key,
+            table_key,
             {
                 "family": name[:160],
                 "layout": layout,

@@ -339,6 +339,7 @@ class Orchestrator:
             if state.get("revision_count") and not state.get("chart_feedback"):
                 return {}
             document_extraction = {}
+            selection: ChartSelection | None = None
             try:
                 sources = chart_sources(state)
                 retrieved = state.get("rag_result", {})
@@ -476,8 +477,25 @@ class Orchestrator:
                         "Charts could not be prepared from the available data. "
                         "The text answer is reviewed separately."
                     )
+                charts = []
+                if code == "INVALID_CHART" and selection is not None:
+                    valid_requests = []
+                    for request in selection.charts:
+                        try:
+                            resolve_charts(ChartSelection(charts=[request]), sources)
+                        except StudioError as chart_error:
+                            if chart_error.code != "INVALID_CHART":
+                                raise
+                            failure(chart_error, request_id=state["request_id"], stage="prepare_charts")
+                        else:
+                            valid_requests.append(request)
+                    if valid_requests:
+                        charts = resolve_charts(ChartSelection(charts=valid_requests), sources)
+                        message += (
+                            " Invalid selections were omitted; independently validated charts were retained."
+                        )
                 return {
-                    "charts": [],
+                    "charts": [c.model_dump(mode="json", exclude_defaults=True) for c in charts],
                     "document_chart_extraction": document_extraction,
                     "errors": [
                         {
@@ -530,6 +548,9 @@ class Orchestrator:
                 "When there are no retrieved passages, citation_ids MUST be []; SQL text, table names, "
                 "column names, chart source names and request IDs are NOT citation IDs. "
                 "Do not invent calculations. Explicitly disclose failed workers and insufficient retrieval. "
+                "For monthly SQL comparison flags, null means the comparison is unavailable, not false "
+                "or zero; do not claim all rows are false/zero when the first LAG comparison is null. "
+                "Scope statements about no matching months to the returned period and comparable rows. "
                 "When sql_unavailable is true, continue with independently supported RAG findings, "
                 "even if the original route was SQL. In limitations explicitly state that the SQL "
                 "portion's requested data is missing and its calculations could not be completed. "
@@ -542,6 +563,8 @@ class Orchestrator:
                 "When chart_unavailable is true but chart_data_unavailable is false, explain that the "
                 "chart could not be prepared or validated and was omitted; do not falsely claim the "
                 "report contains no numeric data. "
+                "When charts remain alongside prepare_charts errors, disclose which requested charts "
+                "were omitted without claiming that all charts failed or were produced. "
                 "When text_only_fallback is true, rewrite the answer WITHOUT charts after exhausted "
                 "chart correction. Use the original evidence to retain or correct supported findings "
                 "and quotations, preserve period/population limitations, and disclose the omitted chart. "
@@ -659,6 +682,9 @@ class Orchestrator:
                 "Unknown coverage does not prove missing records: returned group counts, monthly "
                 "aggregate counts and bounded-catalog warnings do not establish that the source "
                 "contains additional countries/months or is an incomplete sample. "
+                "For monthly SQL comparisons, null LAG flags mean unavailable comparisons, not false "
+                "or zero. A no-matches statement explicitly scoped to returned comparable months "
+                "does not claim full-dataset coverage; do not reject it solely for unknown wider coverage. "
                 "When charts is non-empty, the UI renders them as real inline SVG graphics. Require a "
                 "text revision if the draft falsely says no chart is generated, only data/instructions "
                 "are provided, or the assistant cannot draw charts. This is an answer-text issue, "

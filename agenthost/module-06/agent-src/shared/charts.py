@@ -80,6 +80,10 @@ preserve the supplied scale and label it as a ratio (0-1), not %, unless SQL alr
 Select value_columns ONLY from that source's value_columns list, never from its other columns.
 Every selected value cell must be numeric, including in a table. Sentiment, country and product text
 can be a label_column, never a numeric series. A table here is NOT a general text/detail table.
+Boolean comparison flags are not numeric series, even in a table. Describe them in the answer text;
+do not cast them to 0/1 or replace nulls with false. For monthly financial results, the separate
+margin table should select profit_margin, not sales/profit comparison flags. An initial null LAG
+comparison means no previous month is available, not that the condition is false.
 When supplied, source.numeric_row_indices maps each numeric column to its valid zero-based row indices.
 For multiple value_columns, select only rows in the INTERSECTION of those columns' numeric_row_indices.
 SQL UNION sections can contain nulls for inapplicable measures: select the relevant section's rows for
@@ -377,8 +381,14 @@ def resolve_charts(selection: ChartSelection, sources: dict) -> list[ChartSpec]:
                     f"Unknown column(s) in {request.source}: {', '.join(unknown)}. "
                     f"Available columns: {', '.join(source['columns'])}"
                 )
-            if any(c not in source["value_columns"] for c in request.value_columns):
-                raise ValueError("Non-numeric value column")
+            non_numeric = [c for c in request.value_columns if c not in source["value_columns"]]
+            if non_numeric:
+                raise ValueError(
+                    f"Non-numeric value column(s) in {request.source}: {', '.join(non_numeric)}. "
+                    f"Available numeric columns: {', '.join(source['value_columns'])}. "
+                    "Keep text/boolean flags in the answer, not numeric series; do not coerce them "
+                    "or replace nulls with zero"
+                )
             ratio_columns = set(source.get("ratio_columns", []))
             if request.kind in {"bar", "line"} and (
                 set(request.value_columns) & ratio_columns and set(request.value_columns) - ratio_columns
