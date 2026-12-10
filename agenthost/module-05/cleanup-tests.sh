@@ -139,6 +139,30 @@ if run --execute; then
 fi
 no_delete
 
+# ── Ignore only outer whitespace; keep the confirmation phrase exact ────────
+for confirmation in \
+  ' delete rg-agenthost-workshop ' \
+  $'\tdelete rg-agenthost-workshop\t' \
+  $'delete rg-agenthost-workshop\r'; do
+  scenario=confirmation-outer-whitespace
+  setup
+  CONFIRM="$confirmation" run --execute
+  jq -e '.groups==["unrelated-group"] and .deployments==["unrelated-deployment"]' "$tmp/state" >/dev/null
+done
+
+for confirmation in \
+  'delete other-group' \
+  'delete rg-agenthost-workshop extra' \
+  'delete  rg-agenthost-workshop' \
+  $' \t\r '; do
+  scenario=confirmation-invalid
+  setup
+  if CONFIRM="$confirmation" run --execute; then
+    exit 1
+  fi
+  no_delete
+done
+
 # ── Ordered cleanup preserves unrelated subscription deployments ────────────
 scenario=ordered-cleanup
 setup

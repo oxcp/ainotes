@@ -154,6 +154,8 @@ if ! "$execute"; then
 fi
 printf '\033[1;33mAll resources and data in this group will be deleted. Type "delete %s": \033[0m' "$resource_group"
 IFS= read -r confirmation || fail "Confirmation required"
+confirmation="${confirmation#"${confirmation%%[![:space:]]*}"}"
+confirmation="${confirmation%"${confirmation##*[![:space:]]}"}"
 [[ "$confirmation" == "delete $resource_group" ]] || fail "Confirmation did not match; nothing deleted"
 
 # ── Step 1: Delete AKS, then remove any remaining node resource group ────────
