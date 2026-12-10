@@ -80,12 +80,11 @@ AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`，例如 `rg-agent
 > **准备 AKS 之前必须先构建容器镜像。** 从本模块根目录依次执行以下命令；如果上面已完成镜像构建，无需重复构建。两个脚本请使用相同的 `IMAGE_TAG`。
 
 ```bash
-bash build-container-image.sh
 bash prepare-agent-sandbox.sh
 ```
 
 > [!tip]
-> `prepare-agent-sandbox.sh` 完成准备需要执行大约8分钟
+> `prepare-agent-sandbox.sh` 完成准备需要执行大约6~8分钟
 >
 > `prepare-agent-sandbox.sh` 在创建 AKS 集群时，默认采用以下SKU：
 > - 系统节点池： `standard_d4ads_v7`，定义在 `aks.bicep` 中
@@ -96,13 +95,14 @@ bash prepare-agent-sandbox.sh
 准备成功后，`prepare-agent-sandbox.sh` 会打印类似以下内容的输出：
 ```text
 ==> Solution B infrastructure prepared. Continue with README: Deploy agent in Sandbox.
-    SN            : acf0a3
-    AKS           : aks-agenthost-acf0a3
+    SN            : 8ce97a
+    AKS           : aks-agenthost-8ce97a
     Namespace     : agent
     Kata pool     : kata (Standard_D4s_v7, AzureLinux, KataVmIsolation)
     agent-sandbox : v0.5.2 (ns agent-sandbox-system)
-    ACR           : acragenthostacf0a3.azurecr.io
-    APIM          : https://apim-agenthost-acf0a3.azure-api.net/foundry
+    ACR           : acragenthost8ce97a.azurecr.io
+    APIM          : https://apim-agenthost-8ce97a.azure-api.net/foundry
+
 ```
 
 `prepare-agent-sandbox.sh` 完成后，在 Azure 门户中打开资源组，并确认已创建 AKS 群集：
@@ -460,8 +460,8 @@ Namespace:           agent
 Priority:            0
 Runtime Class Name:  kata-vm-isolation
 Service Account:     agent-sa
-Node:                aks-kata-75222809-vmss00000a/10.224.0.19
-Start Time:          Tue, 21 Jul 2026 00:43:13 +0800
+Node:                aks-kata-30726608-vmss000000/10.40.16.5
+Start Time:          Wed, 09 Dec 2026 12:39:46 +0000
 Labels:              agents.x-k8s.io/sandbox-name-hash=03e7e68b
                      app=agent-host
                      azure.workload.identity/use=true
@@ -470,68 +470,65 @@ Labels:              agents.x-k8s.io/sandbox-name-hash=03e7e68b
                      topology.kubernetes.io/zone=0
 Annotations:         agents.x-k8s.io/propagated-labels: app,azure.workload.identity/use,component
 Status:              Running
-IP:                  10.224.0.30
+IP:                  10.42.1.52
 IPs:
-  IP:           10.224.0.30
+  IP:           10.42.1.52
 Controlled By:  Sandbox/agent-host
 Containers:
   agent-host:
-    Container ID:   containerd://a8619d5c5b9eef8906c84d864e9eb6a037882b14b6e7b7a4f2b23010826d5ec3
+    Container ID:   containerd://8bf5e45180ee7f52d3aee2e2a88a85986d48c961a97d408034c882384e506eb3
     Image:          ......
+
 ```
 
 ### 验证 Pod Sandboxing 内核隔离
 
-在沙盒化的 Agent Pod 内使用 `uname -r`，确认它使用
-AKS Pod Sandboxing 运行时。然后将其内核与群集上普通 Pod 的内核进行比较。
+比较沙盒化 Agent Pod 内部与其所在 Node（宿主机）的内核版本，确认工作负载运行在 AKS Pod Sandboxing 提供的独立 Kata MicroVM 客户机内核中，而非像普通容器一样共享宿主机内核。
+
+**1. 查看 Agent Pod 所在 Node 的内核版本：**
 
 ```bash
 AGENT_POD=$(kubectl get pod -n "$NAMESPACE" -l app=agent-host -o jsonpath='{.items[0].metadata.name}')
-kubectl exec -it -n "$NAMESPACE" "$AGENT_POD" -- uname -r
+
+NODE="$(kubectl -n "$NAMESPACE" describe pod "$AGENT_POD" \
+  | awk '/^Node:/ && $2 != "<none>" {split($2, a, "/"); print a[1]}')"
+
+kubectl get node "$NODE" \
+  -o 'custom-columns=NODE:.metadata.name,HOST_KERNEL:.status.nodeInfo.kernelVersion'
 ```
 
-**预期输出：**
+**预期输出（示例）：**
 
 ```text
-6.6.137.mshv1-1.azl3
+NODE                           HOST_KERNEL
+aks-kata-30726608-vmss000000   6.18.58.mshv2-1.azl3
+
 ```
 
-`mshv1` 后缀表示针对 Microsoft Hyper-V 优化的内核。在 Azure Sandbox 环境中，此内核通常用作隔离 VM 内的来宾 OS 内核。
-
-或者，运行一个不使用 `kata-vm-isolation` 的普通 Pod 进行比较：
+**2. 查看沙盒内 Agent Pod 的内核版本：**
 
 ```bash
-cat <<EOF | kubectl apply -f -
-apiVersion: v1
-kind: Pod
-metadata:
-  name: normal-pod
-  namespace: ${NAMESPACE}
-spec:
-  restartPolicy: Never
-  containers:
-    - name: normal
-      image: mcr.microsoft.com/aks/fundamental/base-ubuntu:v0.0.11
-      command: ["/bin/sh", "-ec", "sleep 3600"]
-EOF
-
-kubectl wait --for=condition=Ready pod/normal-pod -n "$NAMESPACE" --timeout=2m
-kubectl exec -it -n "$NAMESPACE" normal-pod -- uname -r
+kubectl -n "$NAMESPACE" exec "$AGENT_POD" -- uname -r
 ```
 
-**预期输出：**
+**预期输出（示例）：**
 
 ```text
-6.8.0-1059-azure
+6.18.58.mshv1-1.azl3
+
 ```
 
-**清理：**
+`mshv1` 后缀表示针对 Microsoft Hyper-V 优化的内核，在 AKS Pod Sandboxing 环境中作为隔离 MicroVM 内的客户机（Guest）OS 内核运行。
 
-```bash
-kubectl delete pod normal-pod -n "$NAMESPACE"
-```
+两者的内核版本应不同：
+
+| 对象 | 内核版本（示例） |
+| --- | --- |
+| Agent Pod 所在 Node | `6.18.58.mshv2-1.azl3` |
+| Sandbox 内部 Agent Pod | `6.18.58.mshv1-1.azl3` |
+
 > [!tip]
-> 如果 Agent Pod 报告的内核与普通 Pod 不同，并且使用 `runtimeClassName: kata-vm-isolation`，即可确认工作负载正在 AKS Pod Sandboxing 内运行。
+> 如果 Agent Pod 报告的内核版本与所在 Node 的宿主机内核不同，并且使用 `runtimeClassName: kata-vm-isolation`，即可确认工作负载正在 AKS Pod Sandboxing（Kata MicroVM）的独立客户机内核中运行，而非共享宿主机内核。
 
 <!-- ### 验证 Agent 是否在 Foundry 中注册为“prompt”Agent
 

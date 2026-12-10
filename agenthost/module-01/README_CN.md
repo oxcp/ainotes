@@ -88,15 +88,23 @@ az deployment sub create \
 
 部署可能需要几分钟（通常为 3～4 分钟）才能完成。部署成功后，你将看到类似以下内容的输出：
 ```
-==> Deployment 'main-<deploymentSN>' complete. Outputs:
+==> Deployment 'main-8ce97a' complete. Outputs:
 {
+  "acaSubnetId": {
+    "type": "String",
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-8ce97a/subnets/aca-subnet"
+  },
   "acrLoginServer": {
     "type": "String",
-    "value": "acragenthost<deploymentSN>.azurecr.io"
+    "value": "acragenthost8ce97a.azurecr.io"
   },
   "acrName": {
     "type": "String",
-    "value": "acragenthost<deploymentSN>"
+    "value": "acragenthost8ce97a"
+  },
+  "aksSubnetId": {
+    "type": "String",
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-8ce97a/subnets/aks-subnet"
   },
   "apimFoundryBackendName": {
     "type": "String",
@@ -104,11 +112,19 @@ az deployment sub create \
   },
   "apimFoundryGatewayUrl": {
     "type": "String",
-    "value": "https://apim-agenthost-<deploymentSN>.azure-api.net/foundry"
+    "value": "https://https://apim-agenthost-8ce97a.azure-api.net/foundry"
   },
   "apimServiceUrl": {
     "type": "String",
-    "value": "https://apim-agenthost-<deploymentSN>.azure-api.net"
+    "value": "https://https://apim-agenthost-8ce97a.azure-api.net"
+  },
+  "blobPrivateDnsZoneId": {
+    "type": "String",
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
+  },
+  "blobPrivateEndpointId": {
+    "type": "String",
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/privateEndpoints/pe-stcagenthost8ce97a-blob"
   },
   "deploymentStatus": {
     "type": "Object",
@@ -124,11 +140,11 @@ az deployment sub create \
   },
   "foundryProjectEndpoint": {
     "type": "String",
-    "value": "https://foundry-agenthost-<deploymentSN>.services.ai.azure.com/api/projects/maf-agent-prj"
+    "value": "https://foundry-agenthost-8ce97a.services.ai.azure.com/api/projects/maf-agent-prj"
   },
   "foundryProjectId": {
     "type": "String",
-    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.CognitiveServices/accounts/foundry-agenthost-<deploymentSN>/projects/maf-agent-prj"
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.CognitiveServices/accounts/foundry-agenthost-8ce97a/projects/maf-agent-prj"
   },
   "foundryProjectName": {
     "type": "String",
@@ -136,19 +152,19 @@ az deployment sub create \
   },
   "foundryResourceName": {
     "type": "String",
-    "value": "foundry-agenthost-<deploymentSN>"
+    "value": "foundry-agenthost-8ce97a"
   },
   "identityClientId": {
     "type": "String",
-    "value": "<identity-client-id>"
+    "value": "2a00752e-d299-42ae-ad6e-2119d91a7a8d"
   },
   "keyVaultName": {
     "type": "String",
-    "value": "kv-agenthost-<deploymentSN>"
+    "value": "kv-agenthost-8ce97a"
   },
   "keyVaultUri": {
     "type": "String",
-    "value": "https://kv-agenthost-<deploymentSN>.vault.azure.net/"
+    "value": "https://kv-agenthost-8ce97a.vault.azure.net/"
   },
   "modelDeploymentName": {
     "type": "String",
@@ -160,13 +176,18 @@ az deployment sub create \
   },
   "storageAccountName": {
     "type": "String",
-    "value": "stcagenthost<deploymentSN>"
+    "value": "stcagenthost8ce97a"
+  },
+  "vnetId": {
+    "type": "String",
+    "value": "/subscriptions/624e6382-1b23-4aa2-b334-0f46ec500ecc/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-8ce97a"
   }
 }
 Template deployed successfully.
 Next:
 1. Verify the APIM works as standalone gateway by accessing the API through the APIM endpoint.
 2. Add the APIM to the Foundry project as a Foundry Native AI Gateway.
+
 ```
 
 模板部署后，资源组将创建完成，其中包含以下资源：
@@ -188,7 +209,7 @@ Next:
 > 11. **APIM 后端** `foundry-backend`，指向 Foundry 项目终结点，并验证后端 TLS 证书和主机名。
 > 12. 路径为 `/foundry` 的 **APIM API** `workshop-ai-gateway`，禁用订阅密钥，并包含两个操作：`responses` (`POST /openai/v1/responses`) 和 `get-response` (`GET /responses/{response-id}`)。
 > 13. **APIM API 策略**：使用 `validate-jwt` 验证调用方的 Entra ID 令牌、选择 `foundry-backend`，并通过 `authentication-managed-identity` 使用 `https://ai.azure.com` 资源，以 APIM 的系统分配托管标识向 Foundry 进行身份验证。
-> 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
+> 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`，关联 `sboxvnet-<SN>-aks-nsg` 且默认放通 TCP 80 端口入站）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
 > 15. **Blob Private Endpoint** 位于 `private-link-subnet`，并配置 `privatelink.blob.core.windows.net` Private DNS 区域、VNet 链接及 DNS 区域组。这**不会**改变 Storage 帐户的公共网络访问策略。Blob/容器的私有访问权限与公共网络访问是不同设置。
 
 ### 共享网络与 Blob Private Link

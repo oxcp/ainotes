@@ -483,56 +483,50 @@ Containers:
 
 ### Verify Pod Sandboxing Kernel Isolation
 
-Use `uname -r` inside the sandboxed agent pod to confirm that it is running with the
-AKS Pod Sandboxing runtime. Then compare its kernel with that of a normal pod on the cluster.
+Compare the kernel version inside the sandboxed agent pod with the kernel version on its host Node to confirm that the workload runs inside a separate Kata MicroVM guest kernel provided by AKS Pod Sandboxing, rather than sharing the host kernel as ordinary containers do.
+
+**1. Inspect the kernel version of the Node hosting the agent pod:**
 
 ```bash
 AGENT_POD=$(kubectl get pod -n "$NAMESPACE" -l app=agent-host -o jsonpath='{.items[0].metadata.name}')
-kubectl exec -it -n "$NAMESPACE" "$AGENT_POD" -- uname -r
+
+NODE="$(kubectl -n "$NAMESPACE" describe pod "$AGENT_POD" \
+  | awk '/^Node:/ && $2 != "<none>" {split($2, a, "/"); print a[1]}')"
+
+kubectl get node "$NODE" \
+  -o 'custom-columns=NODE:.metadata.name,HOST_KERNEL:.status.nodeInfo.kernelVersion'
 ```
 
-**Expected output:**
+**Expected output (example):**
 
 ```text
-6.6.137.mshv1-1.azl3
+NODE                           HOST_KERNEL
+aks-kata-75222809-vmss00000a   6.18.34.mshv3-1.azl3
 ```
 
-The `mshv1` suffix indicates a Microsoft Hyper-V-optimized kernel. In Azure Sandbox environments, this kernel is commonly used as the guest OS kernel inside the isolated VM.
-
-Optionally, run a normal pod without `kata-vm-isolation` for comparison:
+**2. Inspect the kernel version inside the sandboxed agent pod:**
 
 ```bash
-cat <<EOF | kubectl apply -f -
-apiVersion: v1
-kind: Pod
-metadata:
-  name: normal-pod
-  namespace: ${NAMESPACE}
-spec:
-  restartPolicy: Never
-  containers:
-    - name: normal
-      image: mcr.microsoft.com/aks/fundamental/base-ubuntu:v0.0.11
-      command: ["/bin/sh", "-ec", "sleep 3600"]
-EOF
-
-kubectl wait --for=condition=Ready pod/normal-pod -n "$NAMESPACE" --timeout=2m
-kubectl exec -it -n "$NAMESPACE" normal-pod -- uname -r
+kubectl -n "$NAMESPACE" exec "$AGENT_POD" -- uname -r
 ```
 
-**Expected output:**
+**Expected output (example):**
 
 ```text
-6.8.0-1059-azure
+6.18.52.mshv1-2.azl3
 ```
 
-**Clean up:**
+The `mshv1` suffix indicates a Microsoft Hyper-V-optimized kernel, which runs as the guest OS kernel inside the isolated MicroVM in AKS Pod Sandboxing environments.
 
-```bash
-kubectl delete pod normal-pod -n "$NAMESPACE"
-```
+The two kernel versions should differ:
+
+| Object | Kernel version (example) |
+| --- | --- |
+| Node hosting the agent pod | `6.18.34.mshv3-1.azl3` |
+| Agent pod inside the Sandbox | `6.18.52.mshv1-2.azl3` |
+
 > [!tip]
-> If the agent pod reports a different kernel from the normal pod and uses `runtimeClassName: kata-vm-isolation`, it confirms that the workload is running inside AKS Pod Sandboxing.
+> If the agent pod reports a different kernel version from its host Node and uses `runtimeClassName: kata-vm-isolation`, it confirms that the workload is running in a separate guest kernel inside AKS Pod Sandboxing (Kata MicroVM) rather than sharing the host kernel.
 
 <!-- ### Verify that the agent is registered in Foundry as a "prompt" agent
 

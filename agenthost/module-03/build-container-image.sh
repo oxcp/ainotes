@@ -24,6 +24,8 @@ ACR_NAME="acragenthost${SN}"
 # Remote ACR builds do not need a local container runtime. Runtime settings
 # come from Kubernetes secrets or Sandbox environment variables, not the image.
 echo "==> Building ${ACR_NAME}.azurecr.io/agent-host:${IMAGE_TAG}"
+cp agent-src/app/.env.example agent-src/app/.env
+sed -i "s|<SN>|${SN}|g" agent-src/app/.env
 az acr build \
   --registry "$ACR_NAME" \
   --image "agent-host:${IMAGE_TAG}" \

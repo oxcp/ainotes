@@ -115,6 +115,29 @@ resource stateContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   }
 }
 
+// NSG for aks-subnet allowing inbound HTTP (TCP 80) for Module 3 LoadBalancer services.
+resource aksSubnetNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
+  name: '${vnetName}-aks-nsg'
+  location: location
+  properties: {
+    securityRules: [
+      {
+        name: 'AllowHttpInbound'
+        properties: {
+          priority: 100
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourcePortRange: '*'
+          destinationPortRange: '80'
+          sourceAddressPrefix: '*'
+          destinationAddressPrefix: '*'
+        }
+      }
+    ]
+  }
+}
+
 // Shared subnet configuration, including ACA delegation, is owned here.
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   name: vnetName
@@ -130,6 +153,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         name: 'aks-subnet'
         properties: {
           addressPrefix: '10.40.16.0/20'
+          networkSecurityGroup: {
+            id: aksSubnetNsg.id
+          }
         }
       }
       {

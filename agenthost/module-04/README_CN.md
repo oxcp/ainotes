@@ -6,12 +6,11 @@
 
 ## 概述
 
-本模块将智能体运行时部署到 **Azure Container Apps Sandboxes**，这是本次研讨会采用的基于容器的托管模型。Sandboxes 提供基于微型 VM 的强隔离以及完整的生命周期控制（创建、挂起、恢复、删除），并支持内存或磁盘挂起模式，以保持状态连续性。
-
-> [!important]
-> **研讨会主要路径：** ACA Sandboxes。
+本模块将智能体运行时部署到 **Azure Container Apps Sandboxes**。ACA Sandboxes 提供基于微型 VM 的强隔离以及完整的生命周期控制（创建、挂起、恢复、删除），并支持内存或磁盘快照的挂起模式，以保持状态连续性。
 
 <!--
+> [!important]
+> **研讨会主要路径：** ACA Sandboxes。
 >
 > 对于希望探索另一种执行模型的学习者，另行提供了可选学习路径 [ACA Dynamic Sessions](./dynamic-sessions.md)。
 
@@ -27,13 +26,12 @@
 > **注意：** 请从本模块的根目录（`agenthost/module-04/`）运行本 README 中的所有命令。
 
 1. 已部署 Module-01，并且资源组中存在 `deploymentSN` 标记。
-2. Module-01 ACR 中已有 `agent-host:${IMAGE_TAG:-latest}` 智能体镜像。如果跳过 Module-03，**部署智能体之前**从本模块运行以下命令；构建不需要 AKS：
+2. Module-01 ACR 中已有 `agent-host:${IMAGE_TAG:-latest}` 智能体镜像。如果跳过 Module-03，**部署智能体之前**从本模块运行以下命令；构建不需要 AKS，如覆盖 `latest`，构建和部署时请使用相同的 `IMAGE_TAG`。
 
 ```bash
 bash ../module-03/build-container-image.sh
 ```
 
-   如覆盖 `latest`，构建和部署时请使用相同的 `IMAGE_TAG`。
 3. 已安装 Azure CLI。
 4. 已安装并升级 Container Apps 扩展，且已启用预览支持：
 

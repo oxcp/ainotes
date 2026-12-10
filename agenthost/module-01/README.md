@@ -188,7 +188,7 @@ After the template deployed, you have a resource group created with below resour
 > 11. **APIM backend** `foundry-backend`, which points to the Foundry project endpoint and validates the backend TLS certificate and hostname.
 > 12. **APIM API** `workshop-ai-gateway` at path `/foundry`, with subscription keys disabled and two operations: `responses` (`POST /openai/v1/responses`) and `get-response` (`GET /responses/{response-id}`).
 > 13. **APIM API policy** that validates the caller's Entra ID token with `validate-jwt`, selects `foundry-backend`, and authenticates to Foundry as the APIM system-assigned managed identity through `authentication-managed-identity` using the `https://ai.azure.com` resource.
-> 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
+> 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`, attached to `sboxvnet-<SN>-aks-nsg` allowing inbound TCP port 80 by default), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
 > 15. **Blob Private Endpoint** in `private-link-subnet`, plus the `privatelink.blob.core.windows.net` Private DNS zone, VNet link, and DNS zone group. This does **not** change the Storage account's public network access policy. Private blob/container access and public network access are separate settings.
 
 ### Shared networking and Blob Private Link
