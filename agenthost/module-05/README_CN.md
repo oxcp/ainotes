@@ -128,17 +128,17 @@ Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资�
 
 ## 后续步骤
 
-- 查看 [Azure 上的智能体托管研讨会](../agenthost.md)设计文档
+- 查看 [Azure 上的智能体托管研讨会](../module-00/design_CN.html)设计文档
 - 探索 [Azure AI Foundry 文档](https://learn.microsoft.com/en-us/azure/ai-studio/)
 - 查看 [ACA Sandbox 概述](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)，了解生产就绪情况
 - 探索 [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) `SandboxWarmPool`，了解模块 3 中的预热沙盒
 
 ---
 
-*核心研讨会结束 — Azure 上的智能体托管，145 分钟。*
+*核心研讨会结束 — Azure 上的智能体托管，135 分钟。*
 
 继续学习 [Module 06：多智能体业务场景](../module-06/readme_CN.md)，建议再安排 60 分钟；
-核心研讨会与本扩展模块合计 205 分钟（3 小时 25 分钟）。
+核心研讨会与本扩展模块合计 195 分钟（3 小时 15 分钟）。
 
 ---
 

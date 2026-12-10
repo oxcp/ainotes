@@ -90,6 +90,10 @@ The deployment may take several minutes (ususally 3~4 minutes) to complete. Afte
 ```
 ==> Deployment 'main-<deploymentSN>' complete. Outputs:
 {
+  "acaSubnetId": {
+    "type": "String",
+    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-<deploymentSN>/subnets/aca-subnet"
+  },
   "acrLoginServer": {
     "type": "String",
     "value": "acragenthost<deploymentSN>.azurecr.io"
@@ -97,6 +101,10 @@ The deployment may take several minutes (ususally 3~4 minutes) to complete. Afte
   "acrName": {
     "type": "String",
     "value": "acragenthost<deploymentSN>"
+  },
+  "aksSubnetId": {
+    "type": "String",
+    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-<deploymentSN>/subnets/aks-subnet"
   },
   "apimFoundryBackendName": {
     "type": "String",
@@ -109,6 +117,14 @@ The deployment may take several minutes (ususally 3~4 minutes) to complete. Afte
   "apimServiceUrl": {
     "type": "String",
     "value": "https://apim-agenthost-<deploymentSN>.azure-api.net"
+  },
+  "blobPrivateDnsZoneId": {
+    "type": "String",
+    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
+  },
+  "blobPrivateEndpointId": {
+    "type": "String",
+    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/privateEndpoints/pe-stcagenthost<deploymentSN>-blob"
   },
   "deploymentStatus": {
     "type": "Object",
@@ -161,6 +177,10 @@ The deployment may take several minutes (ususally 3~4 minutes) to complete. Afte
   "storageAccountName": {
     "type": "String",
     "value": "stcagenthost<deploymentSN>"
+  },
+  "vnetId": {
+    "type": "String",
+    "value": "/subscriptions/<subscription-id>/resourceGroups/rg-agenthost-workshop/providers/Microsoft.Network/virtualNetworks/sboxvnet-<deploymentSN>"
   }
 }
 Template deployed successfully.
@@ -200,6 +220,7 @@ The VNet uses the same deployment suffix as the other resources, for example `sb
 > [!CAUTION]
 > Redeploying creates the suffixed VNet; it does not rename an existing unsuffixed VNet or move its AKS/ACA connections. Plan migration or recreation of dependent workloads before switching networks.
 
+<!--
 For **repair/reapply only**, run from this module:
 
 ```bash
@@ -207,6 +228,7 @@ bash deploy-storage-private-link.sh
 ```
 
 The helper reuses the existing shared VNet and `private-link-subnet`; it has no AKS dependency. From either connected runtime, the standard `https://<storage-account>.blob.core.windows.net` hostname resolves through Private DNS to the Blob Private Endpoint. Data-plane RBAC is still required.
+-->
 
 > [!note]
 > After the template deployment, you can retrieve the property values you need with commands as below:
@@ -328,7 +350,18 @@ To configure APIM as the Foundry project's native AI gateway, complete the follo
 ---
 ## Next Step
 
-Proceed to [Module 2 — Solution A: Foundry Hosted Agent](../module-02/README.md) to deploy the hosted agent with `azd` against the Foundry project provisioned here.
+The subsequent modules are designed to be independent. After confirming that this module has created the shared infrastructure, continue with any of the following modules:
+
+- Go to [Module 2 — Solution A: Foundry Hosted Agent](../module-02/README.md) to deploy a hosted agent with `azd` in the provisioned Foundry project.
+
+- Go to [Module 3 — Solution B: AKS + agent-sandbox Sandbox Runtime](../module-03/README.md) to deploy and run an agent using Kata microVMs on Azure Kubernetes Service (AKS), and access Foundry models through the standalone APIM gateway.
+
+- Go to [Module 4 — Solution C: ACA Sandbox Runtime](../module-04/README.md) to run an agent in Azure Container Apps Sandboxes, configure its SandboxGroup and use snapshots on stop to preserve runtime state, and access Foundry models through the standalone APIM gateway.
+
+- Go to [Module 6 — Multi-Agent Business Scenarios](../module-06/readme.md) to practice creating, storing and retrieving vectorized and structured data through multi-agent collaboration, and access Foundry models through the standalone APIM gateway.
+
+> [!tip]
+> Although `Module 6` does not require `Module 4`, completing `Module 4` first is still recommended because `Module 6` runs multiple agents in `ACA Sandbox`.
 
 ---
 

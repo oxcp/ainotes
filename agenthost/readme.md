@@ -211,23 +211,23 @@ This downloads the content required for the `agenthost` workshop.
 | [module-00](./module-00/README.md) | Solution Design | 10 min | Understand the target scenarios, agent state pattern, and the three hosting solutions. |
 | [module-01](./module-01/README.md) | Core Infrastructure Setup | 30 min | Deploy the shared Azure infrastructure used by all hosting solutions. |
 | [module-02](./module-02/README.md) | Solution A: Foundry Hosted Agent | 30 min | Deploy a managed Foundry hosted agent with native state, authentication, governance, and AI Gateway integration. |
-| [module-03](./module-03/README.md) | Solution B: AKS + agent-sandbox | 40 min | Deploy a customizable agent runtime on AKS with sandbox isolation, persistent state, and workload identity. |
+| [module-03](./module-03/README.md) | Solution B: AKS + agent-sandbox | 30 min | Deploy a customizable agent runtime on AKS with sandbox isolation, persistent state, and workload identity. |
 | [module-04](./module-04/README.md) | Solution C: ACA Sandboxes | 30 min | Deploy an agent in ACA Sandboxes with micro-VM isolation and suspend/resume.<!-- , and explore Dynamic Sessions as an optional track. --> |
 | [module-05](./module-05/README.md) | Summary and Resource Cleanup | 5 min | Compare the solutions, review selection guidance, cost optimization, and production-hardening recommendations, and release workshop resources when not continuing with Module-06 or after completing it. |
 | [module-06](./module-06/readme.md) | Extended practice: Multi-Agent Business Scenarios | 60 min | Simulate a business scenario: deploy five agents that orchestrate and collaborate to process uploaded business data, then use it for intelligent analysis and planning. |
 
 > [!NOTE]
-> - **Core workshop (Modules 00–05)**: 145 minutes, including **hands-on exercises (Modules 01–04)**: 130 minutes.
+> - **Core workshop (Modules 00–05)**: 135 minutes, including **hands-on exercises (Modules 01–04)**: 120 minutes.
 > - **Module 06: Multi-Agent Business Scenarios**: allow an additional 60 minutes.
-> - **Total including Module 06**: 205 minutes (3 hours 25 minutes).
+> - **Total including Module 06**: 195 minutes (3 hours 15 minutes).
+
+> [!tip]
+> - The exercise modules are designed to be independent. After completing Module-01 to create the shared infrastructure, you can continue with any of `module-02`, `module-03`, `module-04`, or `module-06`.
+> - Although `module-06` does not require `module-04`, completing `module-04` first is still recommended because `module-06` runs multiple agents in `ACA Sandbox`.
 
 ---
 
-## Workshop structure
-
-Module 01 owns the shared network: `sboxvnet-<SN>` (`10.40.0.0/16`), `aks-subnet` (`10.40.16.0/20`), `aca-subnet` (`10.40.32.0/23`, delegated to `Microsoft.App/environments`), and `private-link-subnet` (`10.40.1.0/24`). Blob Private Endpoint and DNS are deployed by default without changing the Storage public network access policy. Module 03 places both AKS node pools in `aks-subnet` and names the node resource group `<RESOURCE_GROUP>-aks-node-<SN>`; Module 04 only connects its SandboxGroup to the already delegated `aca-subnet`.
-
-Build the shared agent image separately with `module-03/build-container-image.sh`; AKS preparation no longer builds it. You can proceed directly from Module 01 to Module 04 without AKS: from `module-04`, run `bash ../module-03/build-container-image.sh` before agent deployment. The AKS/ACA app calls Foundry models through APIM and does not register a Foundry agent.
+## Directory and file structure
 
 ```text
 agenthost/

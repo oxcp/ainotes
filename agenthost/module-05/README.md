@@ -128,17 +128,17 @@ If the main group was deleted but a later step failed, rerun with the original `
 
 ## Next Steps
 
-- Review the [Agent Hosting on Azure Workshop](../agenthost.md) design document
+- Review the [Agent Hosting on Azure Workshop](../module-00/design.html) design document
 - Explore the [Azure AI Foundry documentation](https://learn.microsoft.com/en-us/azure/ai-studio/)
 - Review [ACA Sandbox overview](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview) for production readiness
 - Explore [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) `SandboxWarmPool` for pre-warmed sandboxes in Module 3
 
 ---
 
-*Core workshop complete — Agent Hosting on Azure, 145 minutes.*
+*Core workshop complete — Agent Hosting on Azure, 135 minutes.*
 
 Continue with [Module 06: Multi-Agent Business Scenarios](../module-06/readme.md) for a suggested
-60-minute extension; the core workshop plus this extension totals 205 minutes (3 hours 25 minutes).
+60-minute extension; the core workshop plus this extension totals 195 minutes (3 hours 15 minutes).
 
 ---
 

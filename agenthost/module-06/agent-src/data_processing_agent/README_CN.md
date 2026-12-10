@@ -1,6 +1,6 @@
 # Data Processing Agent：将上传文件转换为关系数据与向量
 
-[English](README.md) | [模块概览（英文）](../README.md) | [Orchestrator](../orchestrator_agent/README_CN.md)
+[English](README.md) | [模块概览](../readme_CN.md) | [Orchestrator](../orchestrator_agent/README_CN.md)
 
 ## 1. 职责与设计
 
@@ -105,7 +105,7 @@ Agent Card 声明技能 `process`，Studio 操作也叫 `process`。
 
 ## 5. 配置、启动与镜像
 
-先完成[根目录配置说明（英文）](../README.md)、`.env` 配置和数据库迁移，
+先完成[根目录配置说明](../readme_CN.md)、`.env` 配置和数据库迁移，
 然后在模块的 **agent-src 根目录**执行。正常上传流程还需要分别启动 Chat 和 Orchestrator。
 
 ```powershell

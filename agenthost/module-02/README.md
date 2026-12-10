@@ -121,7 +121,7 @@ The supported values are `"gateway"` and `"direct"`. Keep `"gateway"` for the de
 >| Aspect | `direct` | `gateway` (default) |
 >|---|---|---|
 >| Client talks to | `FoundryChatClient` → project endpoint | `OpenAIChatClient` → `<gateway>/responses` |
->| Auth to model | Agent identity holds **Azure AI User** on the Foundry account (module-01 RBAC). It automatically gets the trust in the Foundry project | The **end-caller** Entra token sent in HTTP header such as `Authorization: Bearer eyJ0eXAiOiJ...`. **APIM** validates the call via `validate-jwt` policy, and then the APIM re-authenticates to Foundry with its own managed identity which holds Foundry RBAC |
+>| Auth to model | Agent identity holds **Azure AI User** on the Foundry account (module-01 RBAC). It automatically gets the trust in the Foundry project | The **end-caller** Entra token sent in HTTP header such as `Authorization: ******`. **APIM** validates the call via `validate-jwt` policy, and then the APIM re-authenticates to Foundry with its own managed identity which holds Foundry RBAC |
 >| Pros | Fewer hops → lower latency; nothing extra to stand up; simplest RBAC; default policies | Central governance: authentication, rate-limiting, quotas, logging, caching, key rotation; hides the Foundry endpoint; one front door for many callers |
 >| Cons | No central throttling/observability; every caller needs direct Foundry RBAC; endpoint exposed to each client | Extra hop → added latency + APIM cost; requires the token authentication; more moving parts to operate |
 >| Best for | Simple, low-scale agents | Enterprise gateways, many consumers, policy enforcement |

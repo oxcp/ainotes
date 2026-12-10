@@ -1,6 +1,6 @@
 # Orchestrator Agent：规划与工作流执行
 
-[English](README.md) | [模块概览（英文）](../README.md) | [Chat](../chat_agent/README_CN.md)
+[English](README.md) | [模块概览](../readme_CN.md) | [Chat](../chat_agent/README_CN.md)
 
 ## 1. 职责与设计
 
@@ -130,7 +130,7 @@ Peer URL 来自运维配置，Agent Card 会校验角色、技能、端点和协
 
 ## 5. 配置、启动与镜像
 
-先完成[根目录配置说明（英文）](../README.md)、`.env` 配置和数据库迁移，
+先完成[根目录配置说明](../readme_CN.md)、`.env` 配置和数据库迁移，
 然后在模块的 **agent-src 根目录**执行。三个 Worker 要分别启动。
 各服务使用相同的 A2A 对等密钥，至少 24 字符；浏览器 API 无需密钥。
 

@@ -1,4 +1,4 @@
-# Module 3 — Solution B: AKS + agent-sandbox (40 min)
+# Module 3 — Solution B: AKS + agent-sandbox Sandbox Runtime (30 min)
 
 > 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
@@ -53,9 +53,11 @@ From this module, run:
 bash build-container-image.sh
 ```
 
-This builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no local Docker or AKS cluster is required. Set `IMAGE_TAG` consistently for the build and preparation if using a custom tag. `prepare-agent-sandbox.sh` **does not build images**.
+This builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no local Docker or AKS cluster is required. Set `IMAGE_TAG` consistently for the build and preparation if using a custom tag. Building the image takes approximately 1–2 minutes.
 
-The helper uses its own absolute `agent-src/` build context and does not copy an application `.env`. Runtime settings are supplied through Kubernetes Secrets/environment variables (or ACA Sandbox environment variables).
+> [!tip]
+> - The helper uses its own absolute `agent-src/` build context and sets default environment-variable values in `.env`.
+> - When environment variables are configured through a Kubernetes Secret or ACA Sandbox at runtime, the runtime values take precedence over the defaults in `.env`.
 
 ### Shared network and identity
 
@@ -80,12 +82,11 @@ The AKS node resource group is named `<RESOURCE_GROUP>-aks-node-<SN>`, for examp
 > **Build the container image before preparing AKS.** From this module's root directory, run the following in order. If the image was already built above, do not repeat the build. Use the same `IMAGE_TAG` for both scripts.
 
 ```bash
-bash build-container-image.sh
 bash prepare-agent-sandbox.sh
 ```
 
-> [!TIP]
-> `prepare-agent-sandbox.sh` takes approximately 8 minutes to complete the preparation.
+> [!tip]
+> `prepare-agent-sandbox.sh` takes approximately 6–8 minutes to complete the preparation.
 >
 > `prepare-agent-sandbox.sh` uses the following default SKUs when creating the AKS cluster:
 > - System node pool: `standard_d4ads_v7`, defined in `aks.bicep`.
@@ -96,13 +97,14 @@ bash prepare-agent-sandbox.sh
 When the preparation succeeds, `prepare-agent-sandbox.sh` prints output similar to the following:
 ```text
 ==> Solution B infrastructure prepared. Continue with README: Deploy agent in Sandbox.
-    SN            : acf0a3
-    AKS           : aks-agenthost-acf0a3
+    SN            : 8ce97a
+    AKS           : aks-agenthost-8ce97a
     Namespace     : agent
     Kata pool     : kata (Standard_D4s_v7, AzureLinux, KataVmIsolation)
     agent-sandbox : v0.5.2 (ns agent-sandbox-system)
-    ACR           : acragenthostacf0a3.azurecr.io
-    APIM          : https://apim-agenthost-acf0a3.azure-api.net/foundry
+    ACR           : acragenthost8ce97a.azurecr.io
+    APIM          : https://apim-agenthost-8ce97a.azure-api.net/foundry
+
 ```
 
 After `prepare-agent-sandbox.sh` completes, open the resource group in the Azure portal and confirm that the AKS cluster has been created:
@@ -132,7 +134,7 @@ After `prepare-agent-sandbox.sh` completes, open the resource group in the Azure
 
 <a id="manual-steps-equivalent-to-prepare-agent-sandboxsh"></a>
 
-## Manul Steps
+## Manual Steps
 > [!warning]
 > **Alternative to One-Command Deployment:** follow these steps only if you chose
 > the manual deployment path.
@@ -461,8 +463,8 @@ Namespace:           agent
 Priority:            0
 Runtime Class Name:  kata-vm-isolation
 Service Account:     agent-sa
-Node:                aks-kata-75222809-vmss00000a/10.224.0.19
-Start Time:          Tue, 21 Jul 2026 00:43:13 +0800
+Node:                aks-kata-30726608-vmss000000/10.40.16.5
+Start Time:          Wed, 09 Dec 2026 12:39:46 +0000
 Labels:              agents.x-k8s.io/sandbox-name-hash=03e7e68b
                      app=agent-host
                      azure.workload.identity/use=true
@@ -471,14 +473,15 @@ Labels:              agents.x-k8s.io/sandbox-name-hash=03e7e68b
                      topology.kubernetes.io/zone=0
 Annotations:         agents.x-k8s.io/propagated-labels: app,azure.workload.identity/use,component
 Status:              Running
-IP:                  10.224.0.30
+IP:                  10.42.1.52
 IPs:
-  IP:           10.224.0.30
+  IP:           10.42.1.52
 Controlled By:  Sandbox/agent-host
 Containers:
   agent-host:
-    Container ID:   containerd://a8619d5c5b9eef8906c84d864e9eb6a037882b14b6e7b7a4f2b23010826d5ec3
+    Container ID:   containerd://8bf5e45180ee7f52d3aee2e2a88a85986d48c961a97d408034c882384e506eb3
     Image:          ......
+
 ```
 
 ### Verify Pod Sandboxing Kernel Isolation
@@ -501,7 +504,8 @@ kubectl get node "$NODE" \
 
 ```text
 NODE                           HOST_KERNEL
-aks-kata-75222809-vmss00000a   6.18.34.mshv3-1.azl3
+aks-kata-30726608-vmss000000   6.18.58.mshv2-1.azl3
+
 ```
 
 **2. Inspect the kernel version inside the sandboxed agent pod:**
@@ -513,7 +517,8 @@ kubectl -n "$NAMESPACE" exec "$AGENT_POD" -- uname -r
 **Expected output (example):**
 
 ```text
-6.18.52.mshv1-2.azl3
+6.18.58.mshv1-1.azl3
+
 ```
 
 The `mshv1` suffix indicates a Microsoft Hyper-V-optimized kernel, which runs as the guest OS kernel inside the isolated MicroVM in AKS Pod Sandboxing environments.
@@ -522,8 +527,8 @@ The two kernel versions should differ:
 
 | Object | Kernel version (example) |
 | --- | --- |
-| Node hosting the agent pod | `6.18.34.mshv3-1.azl3` |
-| Agent pod inside the Sandbox | `6.18.52.mshv1-2.azl3` |
+| Node hosting the agent pod | `6.18.58.mshv2-1.azl3` |
+| Agent pod inside the Sandbox | `6.18.58.mshv1-1.azl3` |
 
 > [!tip]
 > If the agent pod reports a different kernel version from its host Node and uses `runtimeClassName: kata-vm-isolation`, it confirms that the workload is running in a separate guest kernel inside AKS Pod Sandboxing (Kata MicroVM) rather than sharing the host kernel.

@@ -12,7 +12,7 @@ The three selected complementary solutions are used to demonstrate these trade-o
 
 1. **Foundry Hosted Agent** prioritizes managed operation, governance, and rapid time-to-value.
 2. **AKS with agent-sandbox** prioritizes customization, enterprise controls, and micro-VM isolation.
-3. **ACA Sandbox** prioritizes memory persietency, long-running agent lifecycle control, and scale-to-zero.
+3. **ACA Sandbox** prioritizes memory persistence, long-running agent lifecycle control, and scale-to-zero.
 
 > 📊 **Prefer slides?** 
 >
@@ -69,7 +69,7 @@ The three selected complementary solutions are used to demonstrate these trade-o
 | Azure Resource | Technique | Isolation level | Scale-to-zero | State persistence | Entra ID integration | APIM integration | Best for |
 |---|---|---|---|---|---|---|---|
 | **Foundry Hosted Agent** | Managed agent runtime | Strong, Managed (per-agent) | ✅ Native | ✅ Built-in | ✅ Native | ✅ Native | ToB managed, fastest on-ramp |
-| **AKS + agent-sandbox** | Micro-VM or Container | Strong, Micor-VM | ✅ Custom | ✅ Custom | ✅ Workload Identity for Pods | ✅ | ToB: high customisation for enterprise-specific technical requirements; ToC: high customisation for cost/performance tuning |
+| **AKS + agent-sandbox** | Micro-VM or Container | Strong, Micro-VM | ✅ Custom | ✅ Custom | ✅ Workload Identity for Pods | ✅ | ToB: high customisation for enterprise-specific technical requirements; ToC: high customisation for cost/performance tuning |
 | **ACA Dynamic Sessions** | Hyper-V isolated session pool | Strong (per-session, Hyper-V boundary) | ✅ Native | ✅ via Blob | ✅ Workload Identity | ✅ | ToC short-lived / one-time code execution; not ideal for persistent long-running agents |
 | **ACA Sandbox** | Service-managed sandbox (micro-VM boundary) | Strong, Micro-VM (per-sandbox) | ✅ Native | ✅ via Blob | ✅ Workload Identity | ✅ | ToC / ToB long-running agents; strong isolation + lifecycle control |
 | **Azure Container Apps** | Container | Medium (namespace) | ✅ Native | ✅ via Blob | ✅ Workload Identity | ✅ | ToB / ToC general |

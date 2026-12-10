@@ -76,6 +76,11 @@ with invented zeros. Currency and ratio series must not share a bar/line axis.
 For group-rate comparisons with sample sizes, the chart prompt selects the actual rate series separately
 from a count table/chart; count bars must not be titled as rates. Decimal strings remain valid numeric
 cells, and fractions retain their 0–1 scale unless SQL explicitly returns percentages.
+Bounded chart sources expose `numeric_row_indices` per value column. Selections must use rows valid
+for every selected series; sparse SQL UNION sections are not filled with zeros or silently filtered.
+Invalid cells report their source, row and column for the existing correction attempt. For monthly
+financial metrics, SQL is prompted to return totals and margins in the same row; an explicitly requested
+separate margin table remains a distinct visualization from the sales/profit chart.
 When review retrieval is empty but SQL succeeds, generation and review are instructed to preserve scoped
 statistics, disclose missing quotations, and label suggested investigations as statistical recommendations,
 not observed complaint themes. Unsupported claims still fail review.

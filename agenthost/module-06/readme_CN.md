@@ -4,7 +4,7 @@
 
 [⬆ 返回研讨会主页](../README_CN.md)
 
-> **建议时长：60 分钟**，接续 145 分钟的核心研讨会。
+> **建议时长：60 分钟**，接续 135 分钟的核心研讨会。
 
 ## 概述
 
@@ -94,8 +94,20 @@ export DEPLOYMENT_SN="$(az group show --subscription "$SUBSCRIPTION_ID" -n "$RES
 export SANDBOX_GROUP_NAME="${SANDBOX_GROUP_NAME:-sandbox-group-agenthost-$DEPLOYMENT_SN}"
 export ACA_OUTPUT="${ACA_OUTPUT:-$PWD/.local/aca-deployment.json}"
 
-aca doctor --subscription "$SUBSCRIPTION_ID" --resource-group "$RESOURCE_GROUP" \
-  --sandbox-group "$SANDBOX_GROUP_NAME" --region "$LOCATION"
+aca config set \
+  --subscription "$SUBSCRIPTION_ID" \
+  --resource-group "$RESOURCE_GROUP" \
+  --region "$LOCATION"
+
+aca config sandbox set \
+  --subscription "$SUBSCRIPTION_ID" \
+  --resource-group "$RESOURCE_GROUP" \
+  --group "$SANDBOX_GROUP_NAME" \
+  --region "$LOCATION"
+
+aca config show
+aca doctor
+
 ```
 
 确认订阅、资源组、区域和 SandboxGroup 均为预期值，并解决未通过的检查。
@@ -175,7 +187,7 @@ bash deploy.sh --migrate
 | `images` | 通过 ACR Tasks 远程构建并发布五个镜像 |
 | `aca` | 创建五个沙箱、挂载存储、应用数据库结构、启动 Agent 并检查连通性 |
 
-命令应以五个 Agent 全部显示 `ready` 结束：
+命令大约需要执行18分钟，应以五个 Agent 全部显示 `ready` 结束：
 ```text
 AGENT             STATUS       URL
 chat              ready        https://<chat-ingress>
@@ -483,6 +495,9 @@ Enter 发送问题，Shift+Enter 换行。
 > - DIRECT 示例无需上传文件；其他问题请先在同一 Session 完成相关文件的上传和处理；
 > - 仅根据已上传数据完成检索和信息汇总；
 > - 若本次未检索到某份报告或某个主题的相关原文，会说明证据缺口。
+> - 模型的返回有不确定性，它的结果会经过 `Orchestrator` 智能体的审核，当发现缺少必要的信息，会报告相应问题。这种情况下，可以用 `chat` 智能体给出的 `Retry last request` 按键重试：
+
+![module-06-chat-retry-last-request](../pic/module-06-chat-retry-last-request.png)
 
 
 ### 查看问题回答

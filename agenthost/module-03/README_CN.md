@@ -1,4 +1,4 @@
-# 模块 3 — 解决方案 B：AKS + agent-sandbox（40 分钟）
+# 模块 3 — 解决方案 B：AKS + agent-sandbox 沙盒运行时（30 分钟）
 
 > 🌐 语言 / Language: [English](README.md) | **中文**
 
@@ -53,9 +53,11 @@
 bash build-container-image.sh
 ```
 
-此脚本在模块 1 的 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`；无需本地 Docker 或 AKS 群集。使用自定义标签时，请为构建和准备步骤设置一致的 `IMAGE_TAG`。`prepare-agent-sandbox.sh` **不再构建镜像**。
+此脚本在模块 1 的 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`；无需本地 Docker 或 AKS 群集。使用自定义标签时，请为构建和准备步骤设置一致的 `IMAGE_TAG`。构建镜像大约执行1~2分钟。
 
-辅助脚本使用自身的绝对 `agent-src/` 构建上下文，不复制应用 `.env`。运行配置通过 Kubernetes Secret/环境变量（或 ACA Sandbox 环境变量）提供。
+> [!tip]
+> - 辅助脚本使用自身的绝对 `agent-src/` 构建上下文，设置 `.env` 中环境变量默认值
+> - 如果运行智能体时，通过 Kubernetes Secret 配置环境变量，或通过 ACA Sandbox 环境变量配置，则以运行时配置的值优先（替代 `.env` 中提供的默认值）。
 
 ### 共享网络与身份
 

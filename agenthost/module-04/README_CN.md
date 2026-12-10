@@ -1,4 +1,4 @@
-# 模块 4 — 解决方案 C：基于容器的智能体运行时（ACA Sandboxes，30 分钟）
+# 模块 4 — 解决方案 C：ACA 沙盒运行时（ACA Sandboxes，30 分钟）
 
 > 🌐 语言 / Language: [English](README.md) | **中文**
 

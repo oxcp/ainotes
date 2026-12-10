@@ -221,6 +221,7 @@ VNet 与其它资源使用相同的部署后缀，例如资源组标记为 `depl
 > [!CAUTION]
 > 重新部署会创建带后缀的 VNet，不会重命名已有的无后缀 VNet，也不会迁移其 AKS/ACA 连接。切换网络之前，请先规划依赖工作负载的迁移或重建。
 
+<!--
 **仅在修复或重新应用时**，从本模块运行：
 
 ```bash
@@ -228,6 +229,7 @@ bash deploy-storage-private-link.sh
 ```
 
 辅助脚本复用已有的共享 VNet 和 `private-link-subnet`，不依赖 AKS。在任一已连接的运行时中，标准 `https://<storage-account>.blob.core.windows.net` 主机名通过 Private DNS 解析为 Blob Private Endpoint。仍需数据平面 RBAC 授权。
+-->
 
 > [!note]
 > 模板部署后，可使用以下命令检索所需的属性值：
@@ -349,7 +351,18 @@ curl -s -X POST \
 ---
 ## 下一步
 
-继续前往[模块 2 — 解决方案 A：Foundry 托管智能体](../module-02/README_CN.md)，使用 `azd` 针对在此预配的 Foundry 项目部署托管智能体。
+后续模块在设计上彼此独立。在确认完成本模块创建共享基础设施后，可以前往后续任意模块继续练习：
+
+- 前往 [模块 2 — 解决方案 A：Foundry 托管智能体](../module-02/README_CN.md)，使用 `azd` 在预配的 Foundry 项目中部署托管智能体。
+
+- 前往 [模块 3 — 解决方案 B：AKS + agent-sandbox 沙盒运行时](../module-03/README_CN.md)，在 Azure Kubernetes Service（AKS）中基于Kata microVM，部署和运行智能体，并通过 APIM 独立网关访问 Foundry 模型。
+
+- 前往 [模块 4 - 解决方案 C：ACA 沙盒运行时](../module-04/README_CN.md)，在 Azure Container Apps Sandboxes 中运行智能体，配置 SandboxGroup 与停止快照以保持运行状态，并通过 APIM 独立网关访问 Foundry 模型。
+
+- 前往 [模块 6 - 多智能体业务场景](../module-06/readme_CN.md)，练习基于多智能体间协作，创建、存储和检索向量化数据和结构化数据，并通过 APIM 独立网关访问 Foundry 模型。
+
+> [!tip]
+> 尽管 `模块 6` 不必须依赖 `模块 4`，因 `模块 6` 使用 `ACA Sandbox` 运行多智能体，仍然建议先完成 `模块 4` 后再继续 `模块 6`。
 
 ---
 

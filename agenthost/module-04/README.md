@@ -1,4 +1,4 @@
-# Module 4 — Solution C: Container-based Agent Runtime (ACA Sandboxes, 30 min)
+# Module 4 — Solution C: ACA Sandbox Runtime (ACA Sandboxes, 30 min)
 
 > 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
@@ -6,16 +6,13 @@
 
 ## Overview
 
-This module deploys the agent runtime to **Azure Container Apps Sandboxes**, the
-container-based hosting model adopted for this workshop. Sandboxes provide strong
-micro-VM-based isolation and full lifecycle control
-(create, suspend, resume, delete), with memory or disk suspend modes for
-state continuity.
-
-> [!important]
-> **Primary workshop path:** ACA Sandboxes.
+This module deploys the agent runtime to **Azure Container Apps Sandboxes**. ACA Sandboxes provide strong
+micro-VM-based isolation and full lifecycle control (create, suspend, resume, delete), with memory or disk
+snapshot suspend modes for state continuity.
 
 <!--
+> [!important]
+> **Primary workshop path:** ACA Sandboxes.
 >
 > An optional learning track, [ACA Dynamic Sessions](./dynamic-sessions.md), is
 > documented separately for those who wish to explore an alternative execution model.

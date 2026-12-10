@@ -1,6 +1,6 @@
 # SQL Agent：受限的自然语言转 SQL 执行
 
-[English](README.md) | [模块概览（英文）](../README.md) | [Orchestrator](../orchestrator_agent/README_CN.md)
+[English](README.md) | [模块概览](../readme_CN.md) | [Orchestrator](../orchestrator_agent/README_CN.md)
 
 ## 1. 职责与设计
 
@@ -134,7 +134,7 @@ HYBRID 中 RAG 成功、SQL 失败时，Orchestrator 可能返回经过复核的
 
 ## 5. 配置、启动与镜像
 
-先完成[根目录配置说明（英文）](../README.md)、`.env` 配置和迁移，
+先完成[根目录配置说明](../readme_CN.md)、`.env` 配置和迁移，
 然后在模块的 **agent-src 根目录**执行。查询数据集前，先通过 Chat/Processing 上传结构化数据。
 
 ```powershell

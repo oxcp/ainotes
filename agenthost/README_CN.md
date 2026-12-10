@@ -211,23 +211,23 @@ Fix suggestion:
 | [module-00](./module-00/README_CN.md) | 方案设计 | 10 分钟 | 了解目标场景、智能体状态模式和三种托管解决方案。 |
 | [module-01](./module-01/README_CN.md) | 核心基础设施设置 | 30 分钟 | 部署所有托管解决方案共用的 Azure 基础设施。 |
 | [module-02](./module-02/README_CN.md) | 解决方案 A：Foundry Hosted Agent | 30 分钟 | 部署具有原生状态、身份验证、治理和 AI Gateway 集成的托管 Foundry 智能体。 |
-| [module-03](./module-03/README_CN.md) | 解决方案 B：AKS + agent-sandbox | 40 分钟 | 在 AKS 上部署可定制的智能体运行时，具备沙盒隔离、持久状态和工作负载标识。 |
+| [module-03](./module-03/README_CN.md) | 解决方案 B：AKS + agent-sandbox | 30 分钟 | 在 AKS 上部署可定制的智能体运行时，具备沙盒隔离、持久状态和工作负载标识。 |
 | [module-04](./module-04/README_CN.md) | 解决方案 C：ACA Sandboxes | 30 分钟 | 在 ACA Sandboxes 中部署具有微型 VM 隔离及挂起/恢复功能的智能体。<!-- ，并探索作为可选路径的 Dynamic Sessions。 --> |
 | [module-05](./module-05/README_CN.md) | 总结与资源释放 | 5 分钟 | 比较解决方案，梳理选型指南、成本优化和生产环境强化建议，并在不继续 Module-06 或已完成该模块后释放研讨会资源。 |
 | [module-06](./module-06/readme_CN.md) | 扩展练习：多智能体业务场景 | 60 分钟 | 模拟业务场景，部署 5个 智能体，通过多智能体间的编排和协作，处理上传的业务数据，并据此做智能分析和计划。 |
 
 > [!NOTE]
-> - **核心研讨会（模块 00–05）**：145 分钟，包含 **动手练习（模块 01–04）**：130 分钟。
+> - **核心研讨会（模块 00–05）**：135 分钟，包含 **动手练习（模块 01–04）**：120 分钟。
 > - **Module 06 多智能体业务场景**：建议额外安排 60 分钟。
-> - **包含 Module 06 的总时长**：205 分钟（3 小时 25 分钟）。
+> - **包含 Module 06 的总时长**：195 分钟（3 小时 15 分钟）。
+
+> [!tip]
+> - 各练习模块在设计上彼此独立，在完成 Module-01 创建共享基础设施后，可以直接前往 `module-02`, `module-03`, `module-04`, `module-06` 中任意模块继续练习
+> - 虽然 `module-06` 不必须依赖 `module-04`，因 `module-06` 使用 `ACA Sandbox` 运行多智能体，仍然建议先完成 `module-04` 后再继续 `module-06`。
 
 ---
 
-## 研讨会结构
-
-模块 01 负责共享网络：`sboxvnet-<SN>`（`10.40.0.0/16`）、`aks-subnet`（`10.40.16.0/20`）、`aca-subnet`（`10.40.32.0/23`，已委派给 `Microsoft.App/environments`）和 `private-link-subnet`（`10.40.1.0/24`）。默认部署 Blob Private Endpoint 和 DNS，不改变 Storage 公共网络访问策略。模块 03 将两个 AKS 节点池放入 `aks-subnet`，节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`；模块 04 只将 SandboxGroup 连接到已委派的 `aca-subnet`。
-
-通过 `module-03/build-container-image.sh` 单独构建共享智能体镜像；AKS 准备脚本不再构建镜像。可以从模块 01 直接进入模块 04，无需 AKS：从 `module-04` 运行 `bash ../module-03/build-container-image.sh`，然后再部署智能体。AKS/ACA 应用通过 APIM 调用 Foundry 模型，不注册 Foundry agent。
+## 目录和文件结构
 
 ```text
 agenthost/

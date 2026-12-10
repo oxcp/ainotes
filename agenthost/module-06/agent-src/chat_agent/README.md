@@ -4,7 +4,7 @@
 
 ## 1. Responsibility and design
 
-Chat is the browser-facing service for Product Launch Studio. It serves the UI, authenticates browser
+Chat is the browser-facing service for Product Launch Studio. It serves the UI, validates browser
 requests, stores uploaded originals, and forwards business operations to the Orchestrator over A2A.
 It does **not** call an LLM or Embedding model, connect to PostgreSQL, run LangGraph, or construct local workers.
 Calling it an Agent describes its service role; it is not an autonomous model/tool loop.
