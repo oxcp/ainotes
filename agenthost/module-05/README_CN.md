@@ -84,7 +84,7 @@
 >
 > 如果不继续 Module-06，或 Module-06 已完成，请按顺序先运行 [Module-06 资源清理](../module-06/readme_CN.md)中的 [cleanup.sh](../module-06/cleanup.sh)，确认成功后，再运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。未部署 Module-06 时，其清理脚本只处理已发现的 Module-06 资源和配置。
 
-在已登录 Azure 的 Bash 环境中，从 `agenthost` 目录执行；需要 Azure CLI 和 `jq`（存在 SandboxGroup 时还需要 `aca`）。先确认当前订阅，预览两次清理计划：
+在已登录 Azure 的 Bash 环境中，从 `agenthost` 目录执行；需要 Azure CLI 和 `jq`，本模块脚本不再需要 `aca`。先确认当前订阅，预览两次清理计划：
 
 ```bash
 az account show --query '{subscription:id,name:name}' -o table
@@ -108,22 +108,21 @@ Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资�
 |---|---|
 | `RESOURCE_GROUP` | `rg-agenthost-workshop` |
 | `SUBSCRIPTION_ID` | Azure CLI 当前订阅 |
-| `DEPLOYMENT_SN` | 目标资源组 tag `deploymentSN`；已有值必须与 tag 一致，否则停止 |
+| `DEPLOYMENT_SN` | 目标资源组 tag `deploymentSN`；已有值必须与 tag 一致，否则停止。资源组已不存在时须显式设置 |
 | `AKS_NAME` | `aks-agenthost-<deploymentSN>` |
 | `DEPLOYMENT_NAME` | `main-<deploymentSN>` |
 
-例如：`RESOURCE_GROUP=<资源组> SUBSCRIPTION_ID=<订阅 GUID> bash module-05/cleanup.sh`。名称覆盖不会扩大 Private Endpoint/NIC 的筛选范围，但最后会删除整个选定资源组，请仔细检查。
+例如：`RESOURCE_GROUP=<资源组> SUBSCRIPTION_ID=<订阅 GUID> bash module-05/cleanup.sh`。脚本会删除整个选定主资源组和预览中显示的 AKS 节点资源组，请仔细检查这两个目标。
 
 默认清理 `rg-agenthost-workshop`，并按顺序执行（设置环境变量时使用对应目标）：
 
-1. 使用 `aca sandboxgroup delete --yes` 删除选定资源组中的所有 ACA SandboxGroup，显式指定订阅、资源组及各组所在区域。等待删除完成并确认组已不存在后，才继续后续步骤；没有组时跳过。删除或验证失败则停止全部后续步骤。有价值的 Sandbox 状态须先备份到组外，组内快照不属于外部备份。
-2. 删除该资源组中、位于 AKS 所在 VNet 的 Private Endpoint 和 NIC。当前研讨会使用 Module-01 的共享 `sboxvnet-<SN>`，通过 AKS 节点池子网 ID 解析；仅对旧的自动 VNet 群集回退到节点资源组发现。只选择目标 VNet 内的网络资源。Private Endpoint 的受管 NIC 通常由 Azure 自动删除，脚本只补删仍存在的选中 NIC；若 NIC 关联 VM，则停止并要求人工检查。
-3. 删除 `aks-agenthost-<deploymentSN>`，等待完成；AKS 的托管节点资源组也随之删除（新建研讨会群集的节点资源组为 `<RESOURCE_GROUP>-aks-node-<SN>`）。
-4. 删除 `rg-agenthost-workshop` 中的 deployment 记录。
-5. 删除订阅 deployment `main-<deploymentSN>`。脚本在任何删除前，从资源组 tag `deploymentSN` 读取并保存该值；缺失或无效则停止，不猜测部署名称。
-6. 删除整个 `rg-agenthost-workshop`，并检查资源组已不存在。
+1. 删除 `aks-agenthost-<deploymentSN>`，等待完成。删除前从 AKS 读取其节点资源组；如果 AKS 已不存在，则采用研讨会命名规则 `<RESOURCE_GROUP>-aks-node-<SN>`。AKS 通常会自动删除节点资源组；如果仍有残留，则显式删除，并确认节点资源组已不存在后再继续。
+2. 删除整个 `rg-agenthost-workshop`，并检查资源组已不存在。Azure 会一起删除其资源和资源组级 deployment 记录。
+3. 仅删除本次研讨会的订阅 deployment `main-<deploymentSN>`，并检查记录已移除，不影响其他订阅 deployment 记录。脚本在任何删除前，从资源组 tag `deploymentSN` 读取并保存该值；缺失或无效则停止，不猜测部署名称。
 
-**最后一步会删除该资源组内的所有剩余资源和数据，包括并非本研讨会创建的资源**；必须先检查资源组内容。删除 deployment 记录本身不会删除其部署的资源。本脚本不清除本地 kubeconfig、Entra 应用注册或其他资源组中的独立资源；这些不随此资源组删除的对象需另行检查。
+如果主资源组已删除，但后续步骤失败，请显式设置原来的 `DEPLOYMENT_SN` 后重新运行，无需再读取已删除的 tag 即可完成清理。
+
+**删除资源组会移除所选资源组内的所有剩余资源和数据，包括并非本研讨会创建的资源**；必须先检查资源组内容。有价值的 Sandbox 状态须先备份到这些组以外，组内快照不属于外部备份。删除或验证失败则停止后续步骤。删除 deployment 记录本身不会删除其部署的资源。本脚本不清除本地 kubeconfig、Entra 应用注册或其他资源组中的独立资源，这些对象需另行检查。
 
 ---
 

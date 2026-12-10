@@ -84,7 +84,7 @@ Recap the three solutions, review selection guidance, cost optimization, and pro
 >
 > If you are not continuing with Module-06, or have finished it, first run [cleanup.sh](../module-06/cleanup.sh) following the [Module-06 cleanup instructions](../module-06/readme.md). After it succeeds, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources. If Module-06 was not deployed, its cleanup only processes discovered Module-06 resources and configuration.
 
-Use a Bash environment signed in to Azure, with Azure CLI and `jq` installed (`aca` is also required if SandboxGroups exist). From the `agenthost` directory, confirm the subscription and preview both cleanup plans:
+Use a Bash environment signed in to Azure, with Azure CLI and `jq` installed. This module's script does not require `aca`. From the `agenthost` directory, confirm the subscription and preview both cleanup plans:
 
 ```bash
 az account show --query '{subscription:id,name:name}' -o table
@@ -108,22 +108,21 @@ The script uses existing environment variables first, applying these defaults wh
 |---|---|
 | `RESOURCE_GROUP` | `rg-agenthost-workshop` |
 | `SUBSCRIPTION_ID` | The active Azure CLI subscription |
-| `DEPLOYMENT_SN` | The target resource group's `deploymentSN` tag; an existing value must match the tag or cleanup stops |
+| `DEPLOYMENT_SN` | The target resource group's `deploymentSN` tag; an existing value must match the tag or cleanup stops. Required explicitly if the group is already absent |
 | `AKS_NAME` | `aks-agenthost-<deploymentSN>` |
 | `DEPLOYMENT_NAME` | `main-<deploymentSN>` |
 
-For example: `RESOURCE_GROUP=<resource-group> SUBSCRIPTION_ID=<subscription GUID> bash module-05/cleanup.sh`. Name overrides do not widen Private Endpoint/NIC filtering, but the final step deletes the entire selected group; inspect it carefully.
+For example: `RESOURCE_GROUP=<resource-group> SUBSCRIPTION_ID=<subscription GUID> bash module-05/cleanup.sh`. The script deletes the entire selected resource group and the AKS node resource group shown in the preview; inspect both carefully.
 
 By default, the script cleans up `rg-agenthost-workshop` in this order (environment overrides select the corresponding targets):
 
-1. Delete all ACA SandboxGroups in the selected resource group using `aca sandboxgroup delete --yes`, with explicit subscription, resource group and each group's region. Wait for deletion and verify the groups are absent before continuing. If no groups exist, skip this step. Deletion or verification failure stops all later steps. Back up valuable Sandbox state outside the group first; snapshots stored inside the group are not an external backup.
-2. Delete Private Endpoints and NICs in that resource group that belong to the AKS VNet. The current workshop uses Module-01's shared `sboxvnet-<SN>`, resolved from the AKS node-pool subnet IDs. For older auto-VNet clusters only, the script falls back to discovery in the node resource group; only network resources in the target VNet are selected. Azure normally deletes a Private Endpoint's managed NIC automatically; the script deletes selected NICs only if they remain. A NIC attached to a VM causes cleanup to stop for manual review.
-3. Delete `aks-agenthost-<deploymentSN>` and wait for completion; AKS also deletes its managed node resource group (`<RESOURCE_GROUP>-aks-node-<SN>` for newly created workshop clusters).
-4. Delete deployment records in `rg-agenthost-workshop`.
-5. Delete the subscription deployment `main-<deploymentSN>`. Before any deletion, the script reads and saves `deploymentSN` from the resource group's tags. Missing or invalid values stop cleanup instead of guessing a deployment name.
-6. Delete the entire `rg-agenthost-workshop` and verify that the group no longer exists.
+1. Delete `aks-agenthost-<deploymentSN>` and wait for completion. Read its node resource group from AKS before deletion; if AKS is already absent, use the workshop convention `<RESOURCE_GROUP>-aks-node-<SN>`. AKS normally deletes its node resource group automatically; explicitly delete it if it remains, and verify it is absent before continuing.
+2. Delete the entire `rg-agenthost-workshop` and verify that the group no longer exists. Azure removes its resources and resource-group deployment records together.
+3. Delete only the subscription deployment `main-<deploymentSN>` and verify its removal, leaving unrelated subscription deployment records untouched. Before any deletion, the script reads and saves `deploymentSN` from the resource group's tags. Missing or invalid values stop cleanup instead of guessing a deployment name.
 
-**The final step deletes every remaining resource and its data in this group, including resources not created by the workshop**; inspect the group's contents first. Deleting deployment records alone does not delete deployed resources. This script does not remove local kubeconfig entries, Entra app registrations, or independent resources in other groups; review those separately because they are not removed with this resource group.
+If the main group was deleted but a later step failed, rerun with the original `DEPLOYMENT_SN` explicitly set to finish cleanup without needing the deleted tag.
+
+**Resource-group deletion removes every remaining resource and its data in the selected groups, including resources not created by the workshop**; inspect their contents first. Back up valuable Sandbox state outside these groups; group-local snapshots are not an external backup. Deletion or verification failure stops later steps. Deleting deployment records alone does not delete deployed resources. This script does not remove local kubeconfig entries, Entra app registrations, or independent resources in other groups; review those separately.
 
 ---
 
