@@ -154,25 +154,11 @@ AKS_SUBNET_ID=$(az network vnet subnet show \
   --name aks-subnet --query id --output tsv | tr -d "\r\n")
 NAMESPACE="agent"
 SERVICE_ACCOUNT="agent-sa"
-IMAGE_TAG="latest"
+IMAGE_TAG="latest"   # 与前面构建镜像时使用的 IMAGE_TAG 保持一致
 LLM_MODEL="gpt-5.4-mini"
 ```
 
-### 步骤 2 — 生成映像并将其推送到现有 ACR
-
-```bash
-IMAGE_TAG="$IMAGE_TAG" bash build-container-image.sh
-```
-> **💡 提示**
->
-> Agent 应用程序位于 [`agent-src/`](./agent-src/README.md)。它是一个简单的反思循环 Agent，演示了：
-> - LLM 终结点配置
-> - `Authorization: Bearer` 令牌身份验证
-> - Blob 状态持久化和恢复
-> - 挂起/休眠/恢复后的恢复
-> - 有关本地运行和 API 的详细信息，请参阅其 README。
-
-### 步骤 3 — 部署基线 AKS 群集（重用模块 1 资源）
+### 步骤 2 — 部署基线 AKS 群集（重用模块 1 资源）
 
 `aks.bicep` 首先创建 `aks-agenthost-<SN>-control-plane` 并授予其 `sboxvnet-<SN>` 上的 Network Contributor，然后使用该用户分配的控制平面身份创建 AKS。这与应用 UAMI 及 kubelet 身份相互独立。
 
@@ -193,7 +179,7 @@ az deployment group create \
 az aks get-credentials -g "$RESOURCE_GROUP" -n "$AKS_NAME" --overwrite-existing
 ```
 
-### 步骤 4 — 在 Azure Linux 节点池上启用 AKS Pod Sandboxing
+### 步骤 3 — 在 Azure Linux 节点池上启用 AKS Pod Sandboxing
 
 ```bash
 KATA_NODEPOOL_NAME="kata"
@@ -234,7 +220,7 @@ kata-vm-isolation   kata      7m21s
 ```
 
 
-### 步骤 5 — 安装 agent-sandbox 控制器（发布清单）
+### 步骤 4 — 安装 agent-sandbox 控制器（发布清单）
 
 > **💡 提示**
 >
@@ -269,7 +255,7 @@ customresourcedefinition.apiextensions.k8s.io/sandboxes.agents.x-k8s.io conditio
 pod/agent-sandbox-controller-76885c8b6c-cmgpp condition met
 ```
 
-### 步骤 6 — 为 APIM 和模型创建运行时机密
+### 步骤 5 — 为 APIM 和模型创建运行时机密
 
 ```bash
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
@@ -282,7 +268,7 @@ kubectl create secret generic agent-config -n "$NAMESPACE" \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-### 步骤 7 — 配置 Blob CSI 持久性并准备 Sandbox 清单
+### 步骤 6 — 配置 Blob CSI 持久性并准备 Sandbox 清单
 
 ```bash
 KUBELET_CLIENT_ID=$(az aks show -g "$RESOURCE_GROUP" -n "$AKS_NAME" \
@@ -305,7 +291,7 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 
 **下一步：**
 
-- 模块 1 已在共享 VNet 中部署 Blob Private Link 和 DNS。继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
+- 继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
 
 </details>
 

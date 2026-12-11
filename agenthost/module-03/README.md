@@ -155,25 +155,11 @@ AKS_SUBNET_ID=$(az network vnet subnet show \
   --name aks-subnet --query id --output tsv | tr -d "\r\n")
 NAMESPACE="agent"
 SERVICE_ACCOUNT="agent-sa"
-IMAGE_TAG="latest"
+IMAGE_TAG="latest"   # match the IMAGE_TAG used when building the image
 LLM_MODEL="gpt-5.4-mini"
 ```
 
-### Step 2 — Build and push the image to the existing ACR
-
-```bash
-IMAGE_TAG="$IMAGE_TAG" bash build-container-image.sh
-```
-> **💡 Tip**
->
-> The agent application lives in [`agent-src/`](./agent-src/README.md). It is a simple reflection-loop agent that demonstrates:
-> - LLM endpoint configuration
-> - `Authorization: Bearer` token authentication
-> - Blob state persistence and recovery
-> - suspend/hibernate/resume recovery
-> - See its README for local-run and API details.
-
-### Step 3 — Deploy the baseline AKS cluster (reusing Module 1 resources)
+### Step 2 — Deploy the baseline AKS cluster (reusing Module 1 resources)
 
 `aks.bicep` first creates `aks-agenthost-<SN>-control-plane` and grants it Network Contributor on `sboxvnet-<SN>`, then creates AKS with that user-assigned control-plane identity. This is separate from the application UAMI and kubelet identity.
 
@@ -194,7 +180,7 @@ az deployment group create \
 az aks get-credentials -g "$RESOURCE_GROUP" -n "$AKS_NAME" --overwrite-existing
 ```
 
-### Step 4 — Enable AKS Pod Sandboxing on an Azure Linux node pool
+### Step 3 — Enable AKS Pod Sandboxing on an Azure Linux node pool
 
 ```bash
 KATA_NODEPOOL_NAME="kata"
@@ -235,7 +221,7 @@ kata-vm-isolation   kata      7m21s
 ```
 
 
-### Step 5 — Install the agent-sandbox controller (release manifest)
+### Step 4 — Install the agent-sandbox controller (release manifest)
 
 > **💡 Tip**
 >
@@ -270,7 +256,7 @@ customresourcedefinition.apiextensions.k8s.io/sandboxes.agents.x-k8s.io conditio
 pod/agent-sandbox-controller-76885c8b6c-cmgpp condition met
 ```
 
-### Step 6 — Create runtime secrets for APIM and the model
+### Step 5 — Create runtime secrets for APIM and the model
 
 ```bash
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
@@ -283,7 +269,7 @@ kubectl create secret generic agent-config -n "$NAMESPACE" \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-### Step 7 — Configure Blob CSI persistence and prepare the Sandbox manifest
+### Step 6 — Configure Blob CSI persistence and prepare the Sandbox manifest
 
 ```bash
 KUBELET_CLIENT_ID=$(az aks show -g "$RESOURCE_GROUP" -n "$AKS_NAME" \
@@ -306,7 +292,7 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 
 **Next:**
 
-- Module 1 already provisions Blob Private Link and DNS in the shared VNet. Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
+- Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
 
 </details>
 
