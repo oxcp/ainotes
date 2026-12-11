@@ -80,11 +80,11 @@ Recap the three solutions, review selection guidance, cost optimization, and pro
 ## Resource Cleanup
 
 > [!WARNING]
-> **Do not release resources yet if you plan to continue with Module-06.** Module-06 depends on the shared infrastructure created by Modules 01–04.
->
-> If you are not continuing with Module-06, or have finished it, first run [cleanup.sh](../module-06/cleanup.sh) following the [Module-06 cleanup instructions](../module-06/readme.md). After it succeeds, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources. If Module-06 was not deployed, its cleanup only processes discovered Module-06 resources and configuration.
+> - **Do not release resources yet if you plan to continue with Module-06.** Module-06 depends on the shared infrastructure created by Modules 01–04.
+> - If you are not continuing with Module-06, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
+> - If you have started or completed Module-06, first run [cleanup.sh](../module-06/cleanup.sh) following the [Module-06 cleanup instructions](../module-06/readme.md). After it succeeds, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
 
-Use a Bash environment signed in to Azure, with Azure CLI and `jq` installed. This module's script does not require `aca`. From the `agenthost` directory, confirm the subscription and preview both cleanup plans:
+Run the commands from the `agenthost` directory in a Bash environment signed in to Azure. First confirm the subscription and preview the cleanup plan:
 
 ```bash
 az account show --query '{subscription:id,name:name}' -o table
@@ -120,7 +120,8 @@ By default, the script cleans up `rg-agenthost-workshop` in this order (environm
 2. Delete the entire `rg-agenthost-workshop` and verify that the group no longer exists. Azure removes its resources and resource-group deployment records together.
 3. Delete only the subscription deployment `main-<deploymentSN>` and verify its removal, leaving unrelated subscription deployment records untouched. Before any deletion, the script reads and saves `deploymentSN` from the resource group's tags. Missing or invalid values stop cleanup instead of guessing a deployment name.
 
-If the main group was deleted but a later step failed, rerun with the original `DEPLOYMENT_SN` explicitly set to finish cleanup without needing the deleted tag.
+> [!tip]
+> If the main group was deleted but a later step failed, rerun with the original `DEPLOYMENT_SN` explicitly set to finish cleanup without needing the deleted tag.
 
 **Resource-group deletion removes every remaining resource and its data in the selected groups, including resources not created by the workshop**; inspect their contents first. Back up valuable Sandbox state outside these groups; group-local snapshots are not an external backup. Deletion or verification failure stops later steps. Deleting deployment records alone does not delete deployed resources. This script does not remove local kubeconfig entries, Entra app registrations, or independent resources in other groups; review those separately.
 

@@ -62,6 +62,8 @@
         linear-gradient(135deg, #ffffff 0%, #edf4fa 100%);
     }
 
+    .slide[hidden] { display: none; }
+
     .slide::after {
       content: "";
       position: absolute;
@@ -1070,7 +1072,7 @@
       <span class="slide-number">05 / 21</span>
     </section>
 
-    <section class="slide" id="slide-6">
+    <section class="slide" id="slide-6" hidden>
       <div class="content">
         <p class="eyebrow reveal">Key Technical Considerations - Stateful design</p>
         <h2 class="reveal">Persist first. Then hibernate safely.</h2>
@@ -1086,7 +1088,7 @@
       <span class="slide-number">06 / 21</span>
     </section>
 
-    <section class="slide" id="slide-7">
+    <section class="slide" id="slide-7" hidden>
       <div class="content">
         <p class="eyebrow reveal">Key Technical Considerations - APIM AI Gateway Pattern</p>
         <h2 class="reveal">Put policy between every agent and the model.</h2>
@@ -1101,7 +1103,7 @@
       <span class="slide-number">07 / 21</span>
     </section>
 
-    <section class="slide" id="slide-8">
+    <section class="slide" id="slide-8" hidden>
       <div class="content">
         <p class="eyebrow reveal">Key Technical Considerations - Identity and model access</p>
         <h2 class="reveal">One model. Two governed paths.</h2>
@@ -1238,11 +1240,11 @@
         <h2 class="reveal">Six core modules. Then put agents to work together.</h2>
         <div class="timeline stagger">
           <article class="module reveal"><h3>00<br>Introduction</h3><p>Problem framing and architecture overview.</p><span class="time">10 MIN</span></article>
-          <article class="module reveal"><h3>01<br>Core infra</h3><p>Shared VNet/subnets, Blob Private Link/DNS, APIM, identities.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>02<br>Foundry</h3><p>Managed host agent, state, and scale-to-zero.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>03<br>AKS</h3><p>Separate image build, shared aks-subnet, Kata and Sandbox lifecycle.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>04<br>ACA</h3><p>Connect SandboxGroup to the predelegated aca-subnet. Direct from 01: build image first, no AKS.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>05<br>Summary and Resource Cleanup</h3><p>Selection guidance, cost optimization, and resource cleanup when not continuing with Module-06 or after completing it.</p><span class="time">5 MIN</span></article>
+          <article class="module reveal"><h3>01<br>Core Infrastructure Setup</h3><p>Foundry project, network, storage account &amp; Private Link, image registry, APIM, user-assigned managed identity.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>02<br>Foundry Hosted</h3><p>Managed host agent, state, and scale-to-zero.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>03<br>AKS Sandboxes</h3><p>Image build, Kata isolation, Sandbox lifecycle management.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>04<br>ACA Sandboxes</h3><p>Micro-VM runtime, sandbox isolation, lifecycle management, snapshots to preserve and restore execution state.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>05<br>Summary and Resource Cleanup</h3><p>Selection guidance, production hardening and cost optimization recommendations, resource cleanup.</p><span class="time">5 MIN</span></article>
         </div>
         <p class="callout reveal"><strong>Optional extension 06 (60 minutes):</strong> <a href="#slide-13">Multi-Agent Business Scenarios</a> builds on Modules 01/04: five ACA Sandboxes, A2A collaboration, LangGraph orchestration, and relational + vector data.</p>
       </div>
@@ -1269,7 +1271,7 @@
       <div class="content">
         <p class="eyebrow reveal">Extension / Module 06 - Goals &amp; business scenario</p>
         <h2 class="reveal">From hosting one agent to delivering <span class="accent">a grounded business decision.</span></h2>
-        <p class="lede reveal"><strong>Product Launch Studio:</strong> combine consumer reports, customer reviews, and sales data to recommend a launch market, product positioning, and priorities. Recommendations must distinguish evidence from interpretation.</p>
+        <p class="lede reveal"><strong>Product Launch Studio:</strong> combine consumer reports, customer reviews, and sales data to recommend a launch market, product positioning, and action priorities. Clearly distinguish source evidence, calculated facts, and business interpretation.</p>
         <div class="grid three stagger">
           <article class="card reveal"><span class="big-number">01</span><h3>Host collaborating agents</h3><p>Run five independent services in five ACA Sandbox micro-VMs. Understand runtime, identity, network, and data boundaries.</p></article>
           <article class="card orange-top reveal"><span class="big-number">02</span><h3>Orchestrate the work</h3><p>Use A2A for remote calls and LangGraph for typed planning, parallel RAG/SQL work, synthesis, evidence review, and one bounded revision.</p></article>
@@ -1501,7 +1503,7 @@
           <span>Preflight</span><b aria-hidden="true">&rarr;</b><span>storage</span><b aria-hidden="true">&rarr;</b><span>models</span><b aria-hidden="true">&rarr;</b><span>database</span><b aria-hidden="true">&rarr;</b><span>config</span><b aria-hidden="true">&rarr;</b><span>images</span><b aria-hidden="true">&rarr;</b><span>aca</span>
         </div>
         <p class="extension-note reveal">The Bash deployment uses <code>aca</code>, not <code>az containerapp sandbox</code> or Dynamic Sessions. Auto-suspend is disabled by default for the collaborating services. Database/knowledge survives compute restarts; this is not durable in-flight scheduling.</p>
-        <p class="callout reveal"><strong>Learning checkpoint:</strong> upload data &rarr; inspect ingestion counts &rarr; exercise all four modes &rarr; inspect citations and executed SQL &rarr; demonstrate an explicit missing-data/worker limitation. Verify real Azure connectivity and permissions; a generated manifest or process health check alone is not end-to-end acceptance.</p>
+        <p class="callout reveal"><strong>Learning checkpoint:</strong> upload data &rarr; inspect ingestion counts &rarr; exercise all four modes &rarr; inspect citations and executed SQL &rarr; demonstrate an explicit missing-data/worker limitation.</p>
         <p class="extension-source reveal"><a href="../module-06/readme.md">Start Module 06</a> &middot; <a href="../module-06/agent-src/docs/security.md">Security boundaries</a> &middot; <a href="#slide-12">Back to the workshop roadmap</a></p>
       </div>
       <span class="slide-number">21 / 21</span>
@@ -1510,7 +1512,11 @@
 
   <script>
     (() => {
-      const slides = [...document.querySelectorAll(".slide")];
+      const slides = [...document.querySelectorAll(".slide:not([hidden])")];
+      slides.forEach((slide, index) => {
+        slide.querySelector(".slide-number").textContent =
+          `${String(index + 1).padStart(2, "0")} / ${slides.length}`;
+      });
       const progress = document.querySelector(".progress");
       let current = 0;
       let touchStartX = 0;
@@ -1529,7 +1535,7 @@
             .forEach((element) => element.classList.add("visible"));
           current = slides.indexOf(entry.target);
           progress.style.width = `${((current + 1) / slides.length) * 100}%`;
-          history.replaceState(null, "", `#slide-${current + 1}`);
+          history.replaceState(null, "", `#${entry.target.id}`);
         });
       }, { threshold: 0, rootMargin: "-20% 0px -65% 0px" });
 
@@ -1565,8 +1571,8 @@
         show(current + (delta > 0 ? 1 : -1));
       }, { passive: true });
 
-      const requested = Number(location.hash.replace("#slide-", "")) - 1;
-      show(Number.isFinite(requested) && requested >= 0 ? requested : 0);
+      const requested = slides.findIndex((slide) => `#${slide.id}` === location.hash);
+      show(requested >= 0 ? requested : 0);
     })();
   </script>
 </body>

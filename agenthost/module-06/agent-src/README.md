@@ -19,7 +19,7 @@ The primary Bash deployment creates/reuses private `data` in Module-01's existin
 without redeploying the account/blob service or changing networking/versioning/RBAC, and mounts it read-only at `/kb-data`
 in Chat and Data Processing only, using a shared group `AzureBlobByo` volume and an already assigned managed identity. Orchestrator, RAG and SQL do not mount it.
 The root entry derives `KB_STORAGE_CONTAINER_ID` automatically; standalone `deploy-aca.sh` still requires it. See the
-[mount prerequisites](../readme.md#existing-private-blob-mount-required-for-bash-deployment).
+[mount configuration in the deployment steps](../readme.md#step-2--deploy-with-one-command).
 Every mount must pass a real mountpoint/UID 10001 read check before any Agent activates.
 The Blob SDK application adapter is unchanged. This mount automation belongs to the Bash path;
 the optional Python provisioner and AKS renderer do not implement it.

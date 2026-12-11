@@ -47,9 +47,12 @@ flowchart TD
 
 ## Prerequisites
 
+> [!caution]
+> **Note:** Run all commands in this README from this module's root directory (`agenthost/module-06/`).
+
 - Complete [Module-01](../module-01/README.md) and [Module-04](../module-04/README.md).
   Reuse their resource group, region, storage account, ACR, Foundry/APIM, managed identity (UAMI)
-  and existing SandboxGroup. Keep the resource group's `deploymentSN` tag.
+  and existing SandboxGroup. Keep the resource group's `deploymentSN` tag; alternatively, use the helper script below to quickly prepare the infrastructure required by Module-06.
 - Use Linux Bash (including WSL), Azure CLI with Bicep, the independent
   [`aca` CLI](https://aka.ms/aca-cli-install), `jq`, `curl`, `openssl`, GNU `timeout` and `realpath`.
   The deployment path was checked with ACA CLI `1.0.0-preview.5` and Bicep `0.48.1`.
@@ -59,26 +62,23 @@ flowchart TD
 - The UAMI needs model access, ACR pull permissions and **Storage Blob Data Contributor**.
   The selected database requires provider registration and regional capacity; HorizonDB also requires preview access.
 
-### Optional shared-environment preparation helper
+## (Optional) Environment preparation
 
-To prepare the shared environment, run `bash quick-prepare.sh` from `agenthost/module-06/`. It provisions billable resources through the Module-01 → Module-04 path; it does not build the Module-03 container image, deploy AKS, update kubeconfig, or deploy the Module-06 agents. Module-03 scripts and `kubectl` are not required.
+If you have completed [Module-01](../module-01/README.md) and [Module-04](../module-04/README.md) and retained their infrastructure resources, skip this step.
 
-The helper reports three separate steps: Module-01 shared infrastructure (including ACA subnet delegation and Blob Private Link/DNS), Module-04 SandboxGroup creation, and the VNet connection. Its network phase only verifies the existing `RESOURCE_GROUP` / `sboxvnet-<SN>` / `aca-subnet` delegation and connects the group. No free `/24` or extra Private Link script is required. `ACA_SUBNET_PREFIX` is optional and only checks the existing subnet prefix (`10.40.32.0/23` by default); it does not allocate a subnet. Step 3 is mandatory: the SandboxGroup connection to `aca-subnet` cannot be skipped, and preparation succeeds only after the connection reaches `Succeeded`. See `bash quick-prepare.sh --help`.
+**If you have not completed [Module-01](../module-01/README.md) and [Module-04](../module-04/README.md), you must prepare the infrastructure required by this module:**
 
-### Existing private Blob mount (required for Bash deployment)
+```bash
+bash quick-prepare.sh
 
-Deployment creates the private `data` container in the existing storage account and mounts it
-**read-only at `/kb-data` in Chat and Data Processing**. The application still uses the Blob SDK
-for uploads.
+```
 
-Module-01 already provisions `sboxvnet-<SN>`, `aca-subnet` delegated to `Microsoft.App/environments`, and Blob Private Endpoint/Private DNS connectivity. First complete Module-04's **SandboxGroup VNet connection** steps; do not delegate the subnet or create another VNet, subnet, Private Endpoint, or DNS zone here. This does not change the Storage account's public network access policy. A private container requires authentication regardless of network policy; when public network access is disabled, the ready VNet connection supplies the private path.
+- The script provisions billable resources through the Module-01 → Module-04 path; it does not build the Module-03 container image or deploy AKS, and does not require `kubectl`.
+- The script reports three separate steps:
+  - Module-01 shared infrastructure (including ACA subnet delegation and Blob Private Link/DNS)
+  - Module-04 SandboxGroup creation
+  - ACA Sandbox VNet connection.
 
-> [!CAUTION]
-> This is a workshop deployment, not a production multi-user service:
-> - Anyone who can reach the Chat URL can access all Sessions and their data; no browser key is required.
-> - The default database firewall allows **all IPv4 sources** (`0.0.0.0`–`255.255.255.255`).
->   Use restricted rules/private networking outside the workshop. Adding narrower rules does not remove existing broad rules.
-> - The shared UAMI receives database administrator privileges for workshop setup; production needs least-privilege SQL roles.
 
 ## Step 1 — Check the existing environment
 
@@ -140,16 +140,15 @@ aca 1.0.0-preview.5 — all checks passed
 
 ## Step 2 — Deploy with one command
 
-`DB_PROVIDER` defaults to **HorizonDB**. The available services are **HorizonDB | PostgreSQL**
-(Azure PostgreSQL Flexible Server). Command values must be lowercase: `horizondb` (default) or `postgresql`.
-Both use PostgreSQL 17, the `postgres` database and `vector`.
-
 Before deployment, set the database provider and region in the current Bash shell:
 
 ```bash
 export DB_PROVIDER="horizondb"  # Change to "postgresql" if needed
 export DB_LOCATION="eastus2"   # Example: replace with a region supporting your chosen database service
 ```
+`DB_PROVIDER` defaults to **HorizonDB**. The available services are **HorizonDB | PostgreSQL**
+(Azure PostgreSQL Flexible Server). Command values must be lowercase: `horizondb` (default) or `postgresql`.
+Both use PostgreSQL 17, the `postgres` database and `vector`.
 
 > [!IMPORTANT]
 > - **`DB_LOCATION` controls only the database deployment region; it can differ from the resource group's
@@ -204,9 +203,17 @@ sql               ready        https://<sql-ingress>
 Inventory: .../.local/aca-deployment.json
 ```
 
+- Deployment creates a private `data` container in the existing storage account and mounts it **read-only at `/kb-data` in Chat and Data Processing**, making its contents accessible through ACA Sandbox. The application still uses the Blob SDK for uploads (writes).
 - The command also checks health endpoints, authenticated Agent Cards and a Chat → Orchestrator → database request.
 - Generated settings, passwords, peer keys and resource inventories are saved under `.local`.
 - Custom settings belong in a separate `ACA_COMMON` JSON with string values.
+
+> [!CAUTION]
+> This is a workshop deployment, not a production multi-user service:
+> - Anyone who can reach the Chat URL can access all Sessions and their data; no browser key is required.
+> - The default database firewall allows **all IPv4 sources** (`0.0.0.0`–`255.255.255.255`). Use restricted rules or private networking in production.
+> - The shared UAMI receives database administrator privileges for workshop setup; production needs least-privilege SQL roles.
+
 
 In the ACA Sandbox portal, go to **SandboxGroup → Sandboxes** to see the five newly created Agents running:
 

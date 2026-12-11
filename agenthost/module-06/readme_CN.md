@@ -46,9 +46,12 @@ flowchart TD
 
 ## 前提条件
 
+> [!caution]
+> **注意：** 请从本模块的根目录（`agenthost/module-06/`）运行本 README 中的所有命令。
+
 - 完成 [Module-01](../module-01/README_CN.md) 和 [Module-04](../module-04/README_CN.md)。
   复用其资源组、区域、存储账户、ACR、Foundry/APIM、托管身份（UAMI）及已有 SandboxGroup，
-  保留资源组的 `deploymentSN` 标签。
+  保留资源组的 `deploymentSN` 标签；或参考以下 ，使用替代脚本快速准备 Module-06 所需基础设施资源。
 - 使用 Linux Bash（含 WSL）、带 Bicep 的 Azure CLI、独立的
   [`aca` CLI](https://aka.ms/aca-cli-install)、`jq`、`curl`、`openssl`、GNU `timeout` 和 `realpath`。
   部署路径已使用 ACA CLI `1.0.0-preview.5` 和 Bicep `0.48.1` 检查。
@@ -57,25 +60,23 @@ flowchart TD
 - UAMI 需具备模型访问、ACR 拉取和 **Storage Blob Data Contributor** 权限。
   所选数据库需完成提供程序注册且区域容量可用；HorizonDB 还需预览访问权限。
 
-### 可选的共享环境准备脚本
+## （可选）环境准备
 
-准备共享环境时，可从 `agenthost/module-06/` 运行 `bash quick-prepare.sh`。脚本通过 Module-01 → Module-04 路径创建计费资源，不构建 Module-03 容器镜像、不部署 AKS、不更新 kubeconfig，也不部署 Module-06 的 Agent。无需执行 Module-03 的脚本，也不需要 `kubectl`。
+如果之前完成了 [Module-01](../module-01/README_CN.md) 和 [Module-04](../module-04/README_CN.md)，并且没有释放使用的基础设施资源，则可跳过此步骤。
 
-脚本独立显示三个步骤：Module-01 共享基础设施（含 ACA 子网委派和 Blob Private Link/DNS）、Module-04 SandboxGroup 创建，以及 VNet 连接。网络阶段只验证已有的 `RESOURCE_GROUP` / `sboxvnet-<SN>` / `aca-subnet` 委派并连接组，无需空闲 `/24` 网段或额外的 Private Link 脚本。`ACA_SUBNET_PREFIX` 是可选的，仅校验已有子网前缀（默认为 `10.40.32.0/23`），不会分配子网。第 3 步为必需步骤：不能跳过 SandboxGroup 到 `aca-subnet` 的连接配置，只有连接达到 `Succeeded` 状态才算准备成功。详见 `bash quick-prepare.sh --help`。
+**如果之前没有练习 [Module-01](../module-01/README_CN.md) 和 [Module-04](../module-04/README_CN.md)，则必须准备本模块所需的基础设施资源**：
 
-### 挂载已有私有 Blob（Bash 部署必需）
+```bash
+bash quick-prepare.sh
 
-部署会在已有存储账户中创建私有 `data` 容器，
-并**只读挂载到 Chat 和 Data Processing 的 `/kb-data`**；应用仍通过 Blob SDK 上传文件。
+```
 
-Module-01 已创建 `sboxvnet-<SN>`、已委派给 `Microsoft.App/environments` 的 `aca-subnet`，并配置 Blob Private Endpoint/Private DNS 连接。请先完成 Module-04 的 **SandboxGroup VNet 连接**步骤；此处不再委派子网或创建 VNet、子网、Private Endpoint 或 DNS 区域。这不会改变 Storage 帐户的公共网络访问策略。私有容器无论网络策略如何都需要身份认证；禁用公共网络访问时，就绪的 VNet 连接提供专用访问路径。
+- 脚本通过 Module-01 → Module-04 路径创建计费资源，不构建 Module-03 容器镜像、不部署 AKS、也不需要 `kubectl`。
+- 脚本独立显示三个步骤：
+  - Module-01 共享基础设施（含 ACA 子网委派和 Blob Private Link/DNS）
+  - Module-04 SandboxGroup 创建
+  - ACA Sandbox VNet 连接。
 
-> [!CAUTION]
-> 本模块用于研讨会，不是生产级多用户服务：
-> - 任何能访问 Chat URL 的人都能访问所有 Session 及其数据，浏览器无需密钥。
-> - 数据库默认防火墙允许**所有 IPv4 来源**（`0.0.0.0`–`255.255.255.255`）。
->   研讨会之外应限制规则或使用私有网络；新增窄范围规则不会删除已有宽范围规则。
-> - 共享 UAMI 获得数据库管理员权限以完成研讨会设置；生产环境应使用最小权限 SQL 角色。
 
 ## 步骤 1 — 检查已有环境
 
@@ -136,16 +137,15 @@ aca 1.0.0-preview.5 — all checks passed
 
 ## 步骤 2 — 一键式部署
 
-`DB_PROVIDER` 默认选择 **HorizonDB**，可选服务为 **HorizonDB | PostgreSQL**（Azure PostgreSQL Flexible Server）。
-命令中的取值必须使用小写：`horizondb`（默认）或 `postgresql`。
-两者均使用 PostgreSQL 17、`postgres` 数据库和 `vector`。
-
-部署前可在当前 Bash 终端设置数据库类型及区域：
+部署前在当前 Bash 终端设置数据库类型及区域：
 
 ```bash
 export DB_PROVIDER="horizondb"  # 可改为 "postgresql"
 export DB_LOCATION="eastus2"   # 示例：请替换为所选数据库服务实际可用的区域
 ```
+`DB_PROVIDER` 默认选择 **HorizonDB**，可选服务为 **HorizonDB | PostgreSQL**（Azure PostgreSQL Flexible Server）。
+命令中的取值必须使用小写：`horizondb`（默认）或 `postgresql`。
+两者均使用 PostgreSQL 17、`postgres` 数据库和 `vector`。
 
 > [!IMPORTANT]
 > - **`DB_LOCATION` 只决定数据库的部署区域，可以与资源组、ACA SandboxGroup 的区域不同。**
@@ -198,9 +198,17 @@ sql               ready        https://<sql-ingress>
 Inventory: .../.local/aca-deployment.json
 ```
 
+- 部署会在已有存储账户中创建私有 `data` 容器，并**只读挂载到 Chat 和 Data Processing 的 `/kb-data`**，便于通过 ACA Sandbox 查看内容；应用仍通过 Blob SDK 上传文件（写操作）。
 - 命令还会检查健康端点、经过认证的 Agent Card，以及 Chat → Orchestrator → 数据库请求。
 - 生成的配置、密码、对等密钥和资源清单保存在 `.local` 下。
 - 自定义设置应写入另一份 `ACA_COMMON` JSON，值使用字符串。
+
+> [!CAUTION]
+> 本模块用于研讨会，不是生产级多用户服务：
+> - 任何能访问 Chat URL 的人都能访问所有 Session 及其数据，浏览器无需密钥。
+> - 数据库默认防火墙允许**所有 IPv4 来源**（`0.0.0.0`–`255.255.255.255`）。生成环境应限制规则或使用私有网络。
+> - 共享 UAMI 获得数据库管理员权限以完成研讨会设置；生产环境应使用最小权限 SQL 角色。
+
 
 在 ACA Sandbox 门户，进入 **SandboxGroup → Sandboxes**，能够看到新创建的 5 个 agent 处于运行状态：
 ![module-06-five-agents-in-aca-sandboxes](../pic/module-06-five-agents-in-aca-sandboxes.png)
@@ -260,7 +268,7 @@ Enter 发送问题，Shift+Enter 换行。
 
 > [!tip]
 > - 上传文件出错时队列会暂停，点击 **Retry last request** 可继续当前文件/运行，不重复已完成文件。出错通常是因上传文件进行嵌入向量生成时，触发容量上限限制问题。
-> - 如想提升已有 embedding 部署的 TPM 解决出错，可到 Microsoft Foundry project 中的模型部署入口，找到部署的"text-embedding-3-small"模型的 "Edit" 进入，把 "Tokens per Minute Rate Limit" 的值到更大。
+> - 如想提升已有 embedding 部署的 TPM 解决出错，可到 Microsoft Foundry project 中的模型部署入口，找到部署的"text-embedding-3-small"模型的 "Edit" 进入，把 "Tokens per Minute Rate Limit" 的值设置到更大。
 > - 大文件摄取可能用到默认 **7,200 秒**的摄取期限，需预留模型配额和费用。
 > - 使用文本 PDF，不支持 OCR。
 

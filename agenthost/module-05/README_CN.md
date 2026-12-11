@@ -80,11 +80,11 @@
 ## 资源释放
 
 > [!WARNING]
-> **如果需要继续 Module-06，先不要释放资源。** Module-06 依赖 Modules 01–04 创建的共享基础设施。
->
-> 如果不继续 Module-06，或 Module-06 已完成，请按顺序先运行 [Module-06 资源清理](../module-06/readme_CN.md)中的 [cleanup.sh](../module-06/cleanup.sh)，确认成功后，再运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。未部署 Module-06 时，其清理脚本只处理已发现的 Module-06 资源和配置。
+> - **如果需要继续 Module-06，先不要释放资源。** Module-06 依赖 Modules 01–04 创建的共享基础设施。
+> - 如果不继续 Module-06，运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
+> - 如果已经开始或完成 Module-06，请按顺序先运行 [Module-06 资源清理](../module-06/readme_CN.md)中的 [cleanup.sh](../module-06/cleanup.sh)，确认成功后，再运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
 
-在已登录 Azure 的 Bash 环境中，从 `agenthost` 目录执行；需要 Azure CLI 和 `jq`，本模块脚本不再需要 `aca`。先确认当前订阅，预览两次清理计划：
+在已登录 Azure 的 Bash 环境中，从 `agenthost` 目录执行命令。先确认当前订阅，预览清理计划：
 
 ```bash
 az account show --query '{subscription:id,name:name}' -o table
@@ -120,7 +120,8 @@ Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资�
 2. 删除整个 `rg-agenthost-workshop`，并检查资源组已不存在。Azure 会一起删除其资源和资源组级 deployment 记录。
 3. 仅删除本次研讨会的订阅 deployment `main-<deploymentSN>`，并检查记录已移除，不影响其他订阅 deployment 记录。脚本在任何删除前，从资源组 tag `deploymentSN` 读取并保存该值；缺失或无效则停止，不猜测部署名称。
 
-如果主资源组已删除，但后续步骤失败，请显式设置原来的 `DEPLOYMENT_SN` 后重新运行，无需再读取已删除的 tag 即可完成清理。
+> [!tip]
+> 如果主资源组已删除，但后续步骤失败，请显式设置原来的 `DEPLOYMENT_SN` 后重新运行，无需再读取已删除的 tag 即可完成清理。
 
 **删除资源组会移除所选资源组内的所有剩余资源和数据，包括并非本研讨会创建的资源**；必须先检查资源组内容。有价值的 Sandbox 状态须先备份到这些组以外，组内快照不属于外部备份。删除或验证失败则停止后续步骤。删除 deployment 记录本身不会删除其部署的资源。本脚本不清除本地 kubeconfig、Entra 应用注册或其他资源组中的独立资源，这些对象需另行检查。
 

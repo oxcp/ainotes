@@ -24,9 +24,8 @@ This workshop takes you on a practical Azure agent-hosting journey:
 - **Target Scenarios**: ToB enterprise and ToC consumer scenarios, each with different priorities for isolation, scale, authentication, and cost.
 - **Solutions (see [Solution Design](./module-00/README.md) for details)**:
   - **Solution A**: Azure AI Foundry Hosted Agent (ToB managed) — fastest on-ramp, native state and authentication, strong governance and security.
-  - **Solution B**: AKS + agent-sandbox (ToB / ToC) — high customization: meet enterprise-specific technical requirements for ToB, or tune cost and performance for ToC.
-  - **Solution C**: ACA container runtime options (ToC / ToB):
-    - **Workshop path**: ACA Sandboxes — service-managed sandbox isolation (micro-VM boundary), suspend/resume.
+  - **Solution B**: AKS + agent-sandbox sandboxes (ToB / ToC) — high customization: meet enterprise-specific technical requirements for ToB, or tune cost and performance for ToC.
+  - **Solution C**: ACA Sandboxes (ToC / ToB) — service-managed sandbox isolation, suspend/resume, and snapshots to preserve runtime state.
     <!-- - **Optional learning track**: ACA Dynamic Sessions — Hyper-V isolated session pools for low-latency ephemeral execution. -->
 - **Implemented Features**: state persistence, scale-to-zero, isolation, Entra ID authentication, and AI Gateway integration.
 
@@ -47,6 +46,7 @@ Choose one of the following ways to prepare an environment for running workshop 
 > - If you do not have a regular hands-on environment, choose option 2, **Deploy a console VM**, to quickly prepare a console VM with the required tools preinstalled. The VM incurs additional Azure resource costs.
 > - Azure Cloud Shell includes most tools required for this workshop, but the `aca` CLI needed for Module 06 may still require separate installation. Idle sessions expire; session variables and transient installations may be lost, while files on configured persistent storage can survive.
 
+Regardless of which environment you use, check that it satisfies the prerequisites for running the workshop.
 The following checklist covers the prerequisites required by each workshop exercise module:
 
 | Area | Requirement |
@@ -60,7 +60,7 @@ The following checklist covers the prerequisites required by each workshop exerc
 > [!IMPORTANT]
 > Module 06 reuses the resource group, region, storage account, ACR, Foundry/APIM, UAMI and SandboxGroup from Modules 01/04; retain the resource group's `deploymentSN` tag.
 
-Regardless of which environment you use, it must satisfy the prerequisites for running the workshop. Run `check-prerequisites.sh` as shown below to check the installation status of the required tools and other prerequisites.
+Use the workshop's `check-prerequisites.sh` checker to verify tool installation, account permissions and other prerequisites.
 
 Sign in to your working environment and download the prerequisite checker, `check-prerequisites.sh`, from the workshop's GitHub repository to a local file:
 
@@ -83,8 +83,6 @@ bash check-prerequisites.sh
 The checker groups results by module, clearly identifies satisfied and unmet requirements, and provides remediation links for each failed check.
 
 The output will look similar to the following:
-> [!TIP]
-> The example below illustrates how the checker identifies unmet prerequisites and suggests next steps.
 
 ```text
 Agent Hosting on Azure Workshop - Prerequisite Check
@@ -165,12 +163,12 @@ Preflight does not verify secrets, model/Blob calls or live Agent health. Follow
 ```
 > [!TIP]
 > 1. If **Common prerequisites for all modules** and **Module 01** contain no failed checks, the script reports `Workshop readiness: Ready to start`, and you can begin the workshop.
-> 2. In default mode, failures in **Modules 02–04 or 06** do not prevent starting Module 01.
-> 3. Before the workshop starts, Azure Container Registry has not yet been deployed, so `check-prerequisites.sh` reports the **ACR remote build permissions** check as `Skipped`. Run the checker again after completing Module 01 to verify these permissions. Module 03 uses `az acr build`. Assigning **Contributor** at the registry scope is sufficient for the build and image push operations.
+> 2. Failures in **Modules 02–04 or 06** do not prevent starting Module 01.
+> 3. Before the workshop starts, Azure Container Registry has not yet been deployed, so `check-prerequisites.sh` reports the **ACR remote build permissions** check as `Skipped`. Run the checker again after completing Module 01 to verify these permissions. Module 03 uses ACR Tasks to build container images.
 > 4. **Module 03** and **Module 04** share the same Azure Container Registry and container image. Therefore, a deployed and accessible ACR is a shared prerequisite for Module 03 and Module 04.
-> 5. **Module 06** must reuse the ACR used by **Module 03** and **Module 04**, but uploads newly created agent images.
+> 5. **Module 06** must reuse the ACR used by **Module 03** and **Module 04**, but does not reuse their images. **Module 06** uploads newly created agent images.
 
-If the "Workshop deployment permissions" check finds that any actions required for workshop deployment are not permitted, the checker lists each missing ARM action, as shown below:
+If `check-prerequisites.sh` finds insufficient permissions for any required operation, it lists each missing permission, as shown below:
 
 ```text
 Missing 2 required ARM action(s); see the list below

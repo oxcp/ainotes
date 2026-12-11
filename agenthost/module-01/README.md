@@ -211,16 +211,17 @@ After the template deployed, you have a resource group created with below resour
 > 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`, attached to `sboxvnet-<SN>-aks-nsg` allowing inbound TCP port 80 by default), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
 > 15. **Blob Private Endpoint** in `private-link-subnet`, plus the `privatelink.blob.core.windows.net` Private DNS zone, VNet link, and DNS zone group. This does **not** change the Storage account's public network access policy. Private blob/container access and public network access are separate settings.
 
+<!--
 ### Shared networking and Blob Private Link
 
-The normal `setup.sh` / `core.bicep` deployment already provisions this connectivity and the `Microsoft.App/environments` delegation on `aca-subnet`; no AKS cluster is required. Modules 03 and 04 reuse `sboxvnet-<SN>` instead of creating runtime-specific VNets. Module 04 only adds a SandboxGroup VNet connection. Module 03 creates the AKS node resource group as `<RESOURCE_GROUP>-aks-node-<SN>` (for example, `rg-agenthost-workshop-aks-node-abc123`); the shared VNet remains in the workshop resource group.
+`setup.sh` / `core.bicep` already provisions this connectivity and delegates `aca-subnet` to `Microsoft.App/environments`.
 
 The VNet uses the same deployment suffix as the other resources, for example `sboxvnet-abc123` for the resource group's `deploymentSN=abc123` tag.
 
 > [!CAUTION]
 > Redeploying creates the suffixed VNet; it does not rename an existing unsuffixed VNet or move its AKS/ACA connections. Plan migration or recreation of dependent workloads before switching networks.
 
-<!--
+
 For **repair/reapply only**, run from this module:
 
 ```bash
@@ -230,15 +231,15 @@ bash deploy-storage-private-link.sh
 The helper reuses the existing shared VNet and `private-link-subnet`; it has no AKS dependency. From either connected runtime, the standard `https://<storage-account>.blob.core.windows.net` hostname resolves through Private DNS to the Blob Private Endpoint. Data-plane RBAC is still required.
 -->
 
-> [!note]
-> After the template deployment, you can retrieve the property values you need with commands as below:
-> ```bash
-> export SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
->
-> az deployment sub show \
->   --name main-$SN \
->   --query "properties.outputs.{endpoint:foundryProjectEndpoint.value, model:modelDeploymentName.value, gateway:apimFoundryGatewayUrl.value, backend:apimFoundryBackendName.value}"
-> ```
+After the template deployment, you can retrieve the required property values at any time:
+```bash
+export SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
+
+az deployment sub show \
+  --name main-$SN \
+  --query "properties.outputs.{endpoint:foundryProjectEndpoint.value, model:modelDeploymentName.value, gateway:apimFoundryGatewayUrl.value, backend:apimFoundryBackendName.value}"
+
+```
 
 ---
 

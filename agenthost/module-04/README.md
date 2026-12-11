@@ -29,13 +29,12 @@ snapshot suspend modes for state continuity.
 > **Note:** Run all commands in this README from this module's root directory (`agenthost/module-04/`).
 
 1. Module-01 is deployed and the `deploymentSN` tag is present on the resource group.
-2. The agent image `agent-host:${IMAGE_TAG:-latest}` is available in the Module-01 ACR. If skipping Module-03, run the following from this module **before deploying the agent**; this build does not require AKS:
+2. The agent image `agent-host:${IMAGE_TAG:-latest}` is available in the Module-01 ACR. If skipping Module-03, run the following from this module **before deploying the agent** to build the container image:
 
 ```bash
 bash ../module-03/build-container-image.sh
 ```
 
-   Use the same `IMAGE_TAG` when building and deploying if overriding `latest`.
 3. The Azure CLI is installed.
 4. The Container Apps extension is installed and upgraded with preview support enabled:
 
@@ -48,10 +47,17 @@ az extension add --name containerapp --upgrade --allow-preview true -y
 
 ---
 
+## Build the agent container image if needed (if Module-03 was skipped)
+
+If you have not completed Module-03, run the following from this module **before deploying the agent** to build the container image:
+
+```bash
+bash ../module-03/build-container-image.sh
+```
+
 ## Deploy ACA Sandboxe Group
 
 ```bash
-cd agenthost/module-04
 bash sandbox-deploy.sh
 ```
 
@@ -97,9 +103,9 @@ In the Azure portal, open your resource group to confirm the SandboxGroup was cr
 > [!important]
 > **If the Storage account created in Module-01 has public network access disabled, the ACA SandboxGroup must have private network connectivity to the Blob endpoint before the agent can read or write its persisted state.**
 
-Module-01 already created `aca-subnet` (`10.40.32.0/23`) in the shared `sboxvnet-<SN>` VNet, delegated it to `Microsoft.App/environments`, and added the Blob Private Endpoint and DNS connectivity to that VNet. Here, only add a VNet connection from the SandboxGroup just created to `aca-subnet`. No AKS deployment, subnet delegation, VNet/subnet creation, or Private Endpoint/DNS provisioning is needed here.
+Module-01 already created `aca-subnet` (`10.40.32.0/23`) in the shared `sboxvnet-<SN>` VNet, delegated it to `Microsoft.App/environments`, and added the Blob Private Endpoint and DNS connectivity to that VNet. Now add a VNet connection from the SandboxGroup just created to `aca-subnet`:
 
-1. Verify the Module-01 delegation in the **workshop resource group**. If it is missing, redeploy Module-01 before continuing.
+1. Verify the configured delegation on `aca-subnet`:
 
 ```bash
 RESOURCE_GROUP="rg-agenthost-workshop"
@@ -121,10 +127,64 @@ az network vnet subnet show \
   "Microsoft.App/environments"
 ]
 ```
+**If the delegation is missing, repair it before continuing**, then rerun the command above to confirm that the delegation succeeded.
+<details>
+<summary>Expand the reference repair procedure</summary>
 
+**Apply the delegation:**
 
-2. In the ACA Sandbox portal at `https://sandboxes.azure.com/`, open the workshop
-	SandboxGroup and connect it to `sboxvnet-<SN>` and `aca-subnet` in the workshop resource group.
+```bash
+RESOURCE_GROUP="rg-agenthost-workshop"
+
+SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
+AKS_NAME="aks-agenthost-${SN}"
+
+NODE_RESOURCE_GROUP=$(az aks show --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --query nodeResourceGroup --output tsv | tr -d "\r\n")
+
+VNET_NAME=$(az network vnet list --resource-group "$NODE_RESOURCE_GROUP" --query "[0].name" --output tsv | tr -d "\r\n")
+
+az network vnet subnet update \
+  --resource-group $NODE_RESOURCE_GROUP \
+  --vnet-name $VNET_NAME \
+  --name aca-subnet \
+  --delegations Microsoft.App/environments
+```
+
+**Expected output:**
+
+```json
+{
+  "addressPrefix": "10.225.1.0/24",
+  "defaultOutboundAccess": false,
+  "delegations": [
+    {
+      "actions": [
+        "Microsoft.Network/virtualNetworks/subnets/join/action"
+      ],
+      "etag": "<etag>",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
+      "name": "0",
+      "provisioningState": "Succeeded",
+      "resourceGroup": "<node-resource-group>",
+      "serviceName": "Microsoft.App/environments",
+      "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
+    }
+  ],
+  "etag": "<etag>",
+  "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet",
+  "name": "aca-subnet",
+  "privateEndpointNetworkPolicies": "Disabled",
+  "privateLinkServiceNetworkPolicies": "Enabled",
+  "provisioningState": "Succeeded",
+  "resourceGroup": "<node-resource-group>",
+  "type": "Microsoft.Network/virtualNetworks/subnets"
+}
+
+```
+
+</details>
+
+2. In the ACA Sandbox portal at `https://sandboxes.azure.com/`, open the workshop SandboxGroup and connect it to `sboxvnet-<SN>` and `aca-subnet`.
 
 Sign in to `https://sandboxes.azure.com/` with your Azure identity to open the ACA Sandbox portal, and switch to your sandbox group:
 
@@ -189,6 +249,9 @@ Scroll down to "Additional Details" to configure environment variables. Configur
 
 For example, configure the `AGENT_ID` variable as shown below:
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png)
+
+> [!tip]
+> - Module-01 creates APIM as an AI Gateway for unified access to models in the Foundry project. The agent container image already includes the AI Gateway endpoint `https://apim-agenthost-<SN>.azure-api.net/foundry`. To use another endpoint for accessing models in the Foundry project, set the **`AGENT_APIM_ENDPOINT`** environment variable. The new endpoint overrides the default configuration included in the container image.
 
 <!-- After configuring the environment variables, you should see a list similar to the following:
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png) -->
@@ -269,7 +332,7 @@ You should see a new `agent-host-on-aca.json` file in the directory. This file s
 
 ![module-04-Sandbox-running](../pic/module-04-Sandbox-running2.png)
 
-View the contents of `agent-host-on-aca.json`:
+Run the following command in the console to view the contents of `agent-host-on-aca.json`:
 
 ```bash
 cat /app/app/data/agent-host-on-aca.json

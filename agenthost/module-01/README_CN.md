@@ -212,16 +212,17 @@ Next:
 > 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`，关联 `sboxvnet-<SN>-aks-nsg` 且默认放通 TCP 80 端口入站）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
 > 15. **Blob Private Endpoint** 位于 `private-link-subnet`，并配置 `privatelink.blob.core.windows.net` Private DNS 区域、VNet 链接及 DNS 区域组。这**不会**改变 Storage 帐户的公共网络访问策略。Blob/容器的私有访问权限与公共网络访问是不同设置。
 
+<!--
 ### 共享网络与 Blob Private Link
 
-正常执行 `setup.sh` / `core.bicep` 已部署这些连接，并将 `aca-subnet` 委派给 `Microsoft.App/environments`，无需 AKS 群集。模块 03 和 04 复用 `sboxvnet-<SN>`，不再创建运行时专用的 VNet。模块 04 只添加 SandboxGroup VNet 连接。模块 03 将 AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`（例如 `rg-agenthost-workshop-aks-node-abc123`）；共享 VNet 仍位于研讨会资源组中。
+`setup.sh` / `core.bicep` 已部署这些连接，并将 `aca-subnet` 委派给 `Microsoft.App/environments`。
 
 VNet 与其它资源使用相同的部署后缀，例如资源组标记为 `deploymentSN=abc123` 时，VNet 名称为 `sboxvnet-abc123`。
 
 > [!CAUTION]
 > 重新部署会创建带后缀的 VNet，不会重命名已有的无后缀 VNet，也不会迁移其 AKS/ACA 连接。切换网络之前，请先规划依赖工作负载的迁移或重建。
 
-<!--
+
 **仅在修复或重新应用时**，从本模块运行：
 
 ```bash
@@ -231,15 +232,15 @@ bash deploy-storage-private-link.sh
 辅助脚本复用已有的共享 VNet 和 `private-link-subnet`，不依赖 AKS。在任一已连接的运行时中，标准 `https://<storage-account>.blob.core.windows.net` 主机名通过 Private DNS 解析为 Blob Private Endpoint。仍需数据平面 RBAC 授权。
 -->
 
-> [!note]
-> 模板部署后，可使用以下命令检索所需的属性值：
-> ```bash
-> export SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
->
-> az deployment sub show \
->   --name main-$SN \
->   --query "properties.outputs.{endpoint:foundryProjectEndpoint.value, model:modelDeploymentName.value, gateway:apimFoundryGatewayUrl.value, backend:apimFoundryBackendName.value}"
-> ```
+模板部署后，可随时用以下命令检索所需的属性值：
+```bash
+export SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
+
+az deployment sub show \
+  --name main-$SN \
+  --query "properties.outputs.{endpoint:foundryProjectEndpoint.value, model:modelDeploymentName.value, gateway:apimFoundryGatewayUrl.value, backend:apimFoundryBackendName.value}"
+
+```
 
 ---
 

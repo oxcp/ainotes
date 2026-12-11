@@ -23,9 +23,8 @@
 - **目标场景**：ToB 企业场景和 ToC 消费者场景，两者在隔离、扩展、身份验证和成本方面各有不同的优先级。
 - **解决方案（有关详细信息，请参阅[方案设计](./module-00/README_CN.md)）**：
   - **解决方案 A**：Azure AI Foundry Hosted Agent（ToB 托管）— 最快捷的入门路径，提供原生状态和身份验证，以及强大的治理和安全性。
-  - **解决方案 B**：AKS + agent-sandbox（ToB / ToC）— 高度可定制：满足 ToB 特有的企业技术要求，或针对 ToC 优化成本和性能。
-  - **解决方案 C**：ACA 容器运行时选项（ToC / ToB）：
-    - **研讨会路径**：ACA Sandboxes — 服务托管的沙盒隔离（微型 VM 边界），支持挂起/恢复。
+  - **解决方案 B**：AKS + agent-sandbox 沙盒（ToB / ToC）— 高度可定制：满足 ToB 特有的企业技术要求，或针对 ToC 优化成本和性能。
+  - **解决方案 C**：ACA 沙盒（ToC / ToB） — 服务托管的沙盒隔离，支持挂起/恢复，快照保持运行状态。
     <!-- - **可选学习路径**：ACA Dynamic Sessions — 使用 Hyper-V 隔离的会话池，实现低延迟的临时执行。 -->
 - **已实现的功能**：状态持久化、缩容到零、隔离、Entra ID 身份验证以及 AI Gateway 集成。
 
@@ -45,7 +44,7 @@
 > - 如果没有常用的动手操作环境，选择方式2 **部署控制台 VM** 以快速准备控制台 VM，并预装所需的工具。安装的控制台 VM 会额外产生Azure资源消耗
 > - Azure Cloud Shell 已包含本研讨会大部分所需工具，但 Module 06 所需的 `aca` CLI 可能仍需单独安装。使用Azure Cloud Shell 需要注意空闲导致会话超时。会话超时将导致会话变量和临时安装的工具丢失，但已配置持久存储上的内容则可以保留。
 
-
+无论使用哪种环境，均需检查并满足研讨会执行的先决条件。
 以下是本研讨会各个练习模块所需满足的先决条件清单：
 
 | 范围 | 要求 |
@@ -59,7 +58,7 @@
 > [!important]
 > Module 06 复用 Modules 01/04 的资源组、区域、存储账户、ACR、Foundry/APIM、UAMI 和 SandboxGroup；请保留资源组的 `deploymentSN` 标签。
 
-无论使用哪种环境，均需检查并满足研讨会执行的先决条件。按下文说明运行  `check-prerequisites.sh`，检查所需工具安装状态及其他先决条件。
+借助本研讨会提供的检查脚本 `check-prerequisites.sh`，检查所需工具的安装状态、账户权限及其他先决条件。
 
 请登入您的操作环境，从研讨会的 GitHub 仓库中获取检查器 `check-prerequisites.sh` 到本地：
 
@@ -81,10 +80,6 @@ bash check-prerequisites.sh
 检查器按模块对结果进行分组，清晰标识已通过和未通过的要求，并为每个失败的检查提供修复参考链接。
 
 输出将类似于以下内容：
-
-输出将类似于以下内容：
-> [!TIP]
-> 下面的示例展示了检查器如何识别未满足的先决条件并建议后续步骤。
 
 ```text
 Agent Hosting on Azure Workshop - Prerequisite Check
@@ -165,12 +160,12 @@ Preflight does not verify secrets, model/Blob calls or live Agent health. Follow
 ```
 > [!TIP]
 > 1. 如果**所有模块的通用先决条件**和**模块 01**中没有失败的检查，脚本会报告 `Workshop readiness: Ready to start`，此时你可以开始研讨会。
-> 2. 默认模式下，**Modules 02–04 或 06**的失败不阻止开始 Module 01。
-> 3. 在研讨会开始之前，Azure Container Registry 尚未部署，因此 `check-prerequisites.sh` 会将 **ACR 远程生成权限**检查报告为 `Skipped`。完成模块 01 后，请再次运行检查器以验证这些权限。模块 03 使用 `az acr build`。在注册表范围内分配 **Contributor** 足以执行生成和映像推送操作。
+> 2. **Modules 02–04 或 06**的失败不阻止开始 Module 01。
+> 3. 在研讨会开始之前，Azure Container Registry 尚未部署，因此 `check-prerequisites.sh` 会将 **ACR 远程生成权限**检查报告为 `Skipped`。完成模块 01 后，请再次运行检查器以验证这些权限。模块 03 使用 ACR Task 制作容器镜像。
 > 4. **模块 03** 和**模块 04**共享同一个 Azure Container Registry 和容器映像。因此，已部署且可访问的 ACR 是模块 03 和模块 04 的共同先决条件。
-> 5. **模块 06** 需复用 **模块 03** 和**模块 04** 使用的ACR，但会上传新创建的智能体镜像。
+> 5. **模块 06** 需复用 **模块 03** 和**模块 04** 使用的ACR，但不会复用镜像。**模块 06** 会上传新创建的智能体镜像。
 
-如果“研讨会部署权限”检查发现研讨会部署所需的任何操作不被允许，检查器将列出每个缺失的 ARM 操作，如下所示：
+如果 `check-prerequisites.sh` 检查发现所需的任何操作权限不足，它将列出每个缺失的操作权限，如下所示：
 
 ```text
 Missing 2 required ARM action(s); see the list below

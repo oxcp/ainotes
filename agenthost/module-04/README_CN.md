@@ -26,7 +26,7 @@
 > **注意：** 请从本模块的根目录（`agenthost/module-04/`）运行本 README 中的所有命令。
 
 1. 已部署 Module-01，并且资源组中存在 `deploymentSN` 标记。
-2. Module-01 ACR 中已有 `agent-host:${IMAGE_TAG:-latest}` 智能体镜像。如果跳过 Module-03，**部署智能体之前**从本模块运行以下命令；构建不需要 AKS，如覆盖 `latest`，构建和部署时请使用相同的 `IMAGE_TAG`。
+2. Module-01 ACR 中已有 `agent-host:${IMAGE_TAG:-latest}` 智能体镜像。如果跳过 Module-03，**部署智能体之前**从本模块运行以下命令构建容器镜像：
 
 ```bash
 bash ../module-03/build-container-image.sh
@@ -44,10 +44,17 @@ az extension add --name containerapp --upgrade --allow-preview true -y
 
 ---
 
+## （视情况选择）构建 Agent 容器镜像 （如果之前跳过 Module-03）
+
+如果之前没有执行过 Module-03，在本模块 **部署智能体之前**，需要从本模块运行以下命令构建容器镜像：
+
+```bash
+bash ../module-03/build-container-image.sh
+```
+
 ## 部署 ACA Sandboxe Group
 
 ```bash
-cd agenthost/module-04
 bash sandbox-deploy.sh
 ```
 > [!tip]
@@ -92,9 +99,9 @@ Documentation:
 > [!important]
 > **如果 Module-01 中创建的 Storage account 禁用公共网络访问，那么在智能体能够读取或写入其持久化状态之前，ACA SandboxGroup 必须具有到 Blob endpoint 的专用网络连接。**
 
-Module-01 已创建共享 VNet `sboxvnet-<SN>` 内的子网 `aca-subnet`（`10.40.32.0/23`），将其委派给 `Microsoft.App/environments`，并为 Blob 添加了到该 VNet 的 Private Endpoint 及 DNS 连接。现在只需在刚才创建的 ACA SandboxGroup 中添加到 `aca-subnet` 的 VNet 连接。此处无需部署 AKS、委派子网、创建 VNet/子网或预配 Private Endpoint/DNS。
+Module-01 已创建共享 VNet `sboxvnet-<SN>` 内的子网 `aca-subnet`（`10.40.32.0/23`），将其委派给 `Microsoft.App/environments`，并为 Blob 添加了到该 VNet 的 Private Endpoint 及 DNS 连接。现在只需在刚才创建的 ACA SandboxGroup 中添加到 `aca-subnet` 的 VNet 连接：
 
-1. 在**研讨会资源组**中验证 Module-01 已配置的委派。如果缺失，请先重新部署 Module-01。
+1. 验证 `aca-subnet` 已配置的委派：
 
 ```bash
 RESOURCE_GROUP="rg-agenthost-workshop"
@@ -117,7 +124,64 @@ az network vnet subnet show \
 ]
 ```
 
-2. 在 `https://sandboxes.azure.com/` 的 ACA Sandbox 门户中，打开研讨会 SandboxGroup，并将其连接到研讨会资源组中的 `sboxvnet-<SN>` 和 `aca-subnet`。
+**如果委派缺失，请在继续之前先修复**，并在修复后使用上面的命令再次检查，确认委派成功。
+<details>
+<summary>展开参考修复过程</summary>
+
+**运行委派：**
+
+```bash
+RESOURCE_GROUP="rg-agenthost-workshop"
+
+SN=$(az group show --resource-group "$RESOURCE_GROUP" --query "tags.deploymentSN" --output tsv 2>/dev/null | tr -d "\r\n" || echo "")
+AKS_NAME="aks-agenthost-${SN}"
+
+NODE_RESOURCE_GROUP=$(az aks show --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --query nodeResourceGroup --output tsv | tr -d "\r\n")
+
+VNET_NAME=$(az network vnet list --resource-group "$NODE_RESOURCE_GROUP" --query "[0].name" --output tsv | tr -d "\r\n")
+
+az network vnet subnet update \
+  --resource-group $NODE_RESOURCE_GROUP \
+  --vnet-name $VNET_NAME \
+  --name aca-subnet \
+  --delegations Microsoft.App/environments
+```
+
+**预期输出：**
+
+```json
+{
+  "addressPrefix": "10.225.1.0/24",
+  "defaultOutboundAccess": false,
+  "delegations": [
+    {
+      "actions": [
+        "Microsoft.Network/virtualNetworks/subnets/join/action"
+      ],
+      "etag": "<etag>",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet/delegations/0",
+      "name": "0",
+      "provisioningState": "Succeeded",
+      "resourceGroup": "<node-resource-group>",
+      "serviceName": "Microsoft.App/environments",
+      "type": "Microsoft.Network/virtualNetworks/subnets/delegations"
+    }
+  ],
+  "etag": "<etag>",
+  "id": "/subscriptions/<subscription-id>/resourceGroups/<node-resource-group>/providers/Microsoft.Network/virtualNetworks/<vnet-name>/subnets/aca-subnet",
+  "name": "aca-subnet",
+  "privateEndpointNetworkPolicies": "Disabled",
+  "privateLinkServiceNetworkPolicies": "Enabled",
+  "provisioningState": "Succeeded",
+  "resourceGroup": "<node-resource-group>",
+  "type": "Microsoft.Network/virtualNetworks/subnets"
+}
+
+```
+
+</details>
+
+2. 在 `https://sandboxes.azure.com/` 的 ACA Sandbox 门户中，打开研讨会 SandboxGroup，并将其连接到 `sboxvnet-<SN>` 和 `aca-subnet`。
 
 使用你的 Azure 标识登录 `https://sandboxes.azure.com/` 打开 ACA Sandbox 门户，并切换到你的 sandbox group：
 
@@ -175,6 +239,9 @@ az network vnet subnet show \
 
 例如，如下所示配置 `AGENT_ID` 变量：
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png)
+
+> [!tip]
+> - 在 Module-01 中，创建了 APIM 作为 AI Gateway 统一接入 Foundry 项目中的模型调用。Agent 的容器镜像中已经注入了 AI Gateway 的访问端点 `https://apim-agenthost-<SN>.azure-api.net/foundry`。 如果需要让 Agent 使用其它的端点接入 Foundry 项目中的模型，可以通过环境变量 **`AGENT_APIM_ENDPOINT`** 配置新的接入端点，配置的新端点会覆盖容器镜像中默认注入的配置。
 
 <!-- 配置环境变量后，应看到类似以下内容的列表：
 ![module-04-ACA-Create-Sandbox-Advanced-add-envvar-list](../pic/module-04-ACA-Create-Sandbox-Advanced-add-envvar-list.png) -->
@@ -247,7 +314,7 @@ ls -lrt /app/app/data
 
 ![module-04-Sandbox-running](../pic/module-04-Sandbox-running2.png)
 
-查看 `agent-host-on-aca.json` 文件内容：
+查看 `agent-host-on-aca.json` 文件内容，在控制台中运行命令：
 
 ```bash
 cat /app/app/data/agent-host-on-aca.json

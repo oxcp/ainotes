@@ -62,6 +62,8 @@
         linear-gradient(135deg, #ffffff 0%, #edf4fa 100%);
     }
 
+    .slide[hidden] { display: none; }
+
     .slide::after {
       content: "";
       position: absolute;
@@ -1070,7 +1072,7 @@
       <span class="slide-number">05 / 21</span>
     </section>
 
-    <section class="slide" id="slide-6">
+    <section class="slide" id="slide-6" hidden>
       <div class="content">
         <p class="eyebrow reveal">关键技术考虑 - 有状态设计</p>
         <h2 class="reveal">先持久化，再安全休眠。</h2>
@@ -1086,7 +1088,7 @@
       <span class="slide-number">06 / 21</span>
     </section>
 
-    <section class="slide" id="slide-7">
+    <section class="slide" id="slide-7" hidden>
       <div class="content">
         <p class="eyebrow reveal">关键技术考虑 - APIM AI 网关模式</p>
         <h2 class="reveal">在每个 Agent 与模型之间实施策略。</h2>
@@ -1101,7 +1103,7 @@
       <span class="slide-number">07 / 21</span>
     </section>
 
-    <section class="slide" id="slide-8">
+    <section class="slide" id="slide-8" hidden>
       <div class="content">
         <p class="eyebrow reveal">关键技术考虑 - 身份与模型访问</p>
         <h2 class="reveal">一个模型，两条受治理的路径。</h2>
@@ -1238,11 +1240,11 @@
         <h2 class="reveal">六个核心模块，再进阶到多 Agent 协作。</h2>
         <div class="timeline stagger">
           <article class="module reveal"><h3>00<br>简介</h3><p>问题定义与体系结构概览。</p><span class="time">10 分钟</span></article>
-          <article class="module reveal"><h3>01<br>核心基础设施</h3><p>共享 VNet/子网、Blob Private Link/DNS、APIM、标识。</p><span class="time">30 分钟</span></article>
-          <article class="module reveal"><h3>02<br>Foundry</h3><p>托管 Agent、状态与缩容到零。</p><span class="time">30 分钟</span></article>
-          <article class="module reveal"><h3>03<br>AKS</h3><p>独立构建镜像、共享 aks-subnet、Kata 与 Sandbox 生命周期。</p><span class="time">30 分钟</span></article>
-          <article class="module reveal"><h3>04<br>ACA</h3><p>将 SandboxGroup 连接到已委派的 aca-subnet。从 01 直达：先构建镜像，无需 AKS。</p><span class="time">30 分钟</span></article>
-          <article class="module reveal"><h3>05<br>总结与资源释放</h3><p>选型指导、成本优化，以及不继续 Module-06 或完成该模块后的资源释放。</p><span class="time">5 分钟</span></article>
+          <article class="module reveal"><h3>01<br>核心基础设施配置</h3><p>Foundry 项目、网络、存储账号及私有链接、镜像仓库、APIM、用户托管标识。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>02<br>Foundry托管</h3><p>托管 Agent、状态与缩容到零。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>03<br>AKS沙盒</h3><p>构建镜像、Kata 隔离、Sandbox 生命周期管理。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>04<br>ACA沙盒</h3><p>MicroVM 运行、沙盒隔离、生命周期管理、快照保持和恢复执行状态。</p><span class="time">30 分钟</span></article>
+          <article class="module reveal"><h3>05<br>总结与资源释放</h3><p>选型指导、生产加固和成本优化建议、资源释放。</p><span class="time">5 分钟</span></article>
         </div>
         <p class="callout reveal"><strong>可选扩展 06（60 分钟）：</strong><a href="#slide-13">多智能体业务场景</a>基于 Modules 01/04，将五个 ACA Sandbox、A2A 通信、LangGraph 编排和关系型 + 向量数据组合成业务方案。</p>
       </div>
@@ -1501,7 +1503,7 @@
           <span>前置检查</span><b aria-hidden="true">&rarr;</b><span>storage</span><b aria-hidden="true">&rarr;</b><span>models</span><b aria-hidden="true">&rarr;</b><span>database</span><b aria-hidden="true">&rarr;</b><span>config</span><b aria-hidden="true">&rarr;</b><span>images</span><b aria-hidden="true">&rarr;</b><span>aca</span>
         </div>
         <p class="extension-note reveal">Bash 部署使用 <code>aca</code>，不是 <code>az containerapp sandbox</code> 或 Dynamic Sessions。协作服务默认禁用自动挂起。数据库/知识库可跨计算重启保留，但这不代表运行中工作流具备持久调度能力。</p>
-        <p class="callout reveal"><strong>学习验收：</strong>上传数据 &rarr; 检查摄取计数 &rarr; 验证四种模式 &rarr; 检查引用与实际 SQL &rarr; 演示缺失数据/工作 Agent 异常的明确限制。实际验证 Azure 连通性与权限；仅生成清单或进程健康检查不等于端到端验收。</p>
+        <p class="callout reveal"><strong>学习验收：</strong>上传数据 &rarr; 检查摄取计数 &rarr; 验证四种模式 &rarr; 检查引用与实际 SQL &rarr; 演示缺失数据/工作 Agent 异常的明确限制。</p>
         <p class="extension-source reveal"><a href="../module-06/readme_CN.md">开始 Module 06</a> &middot; <a href="../module-06/agent-src/docs/security_CN.md">安全边界</a> &middot; <a href="#slide-12">返回研讨会路线图</a></p>
       </div>
       <span class="slide-number">21 / 21</span>
@@ -1510,7 +1512,11 @@
 
   <script>
     (() => {
-      const slides = [...document.querySelectorAll(".slide")];
+      const slides = [...document.querySelectorAll(".slide:not([hidden])")];
+      slides.forEach((slide, index) => {
+        slide.querySelector(".slide-number").textContent =
+          `${String(index + 1).padStart(2, "0")} / ${slides.length}`;
+      });
       const progress = document.querySelector(".progress");
       let current = 0;
       let touchStartX = 0;
@@ -1529,7 +1535,7 @@
             .forEach((element) => element.classList.add("visible"));
           current = slides.indexOf(entry.target);
           progress.style.width = `${((current + 1) / slides.length) * 100}%`;
-          history.replaceState(null, "", `#slide-${current + 1}`);
+          history.replaceState(null, "", `#${entry.target.id}`);
         });
       }, { threshold: 0, rootMargin: "-20% 0px -65% 0px" });
 
@@ -1565,8 +1571,8 @@
         show(current + (delta > 0 ? 1 : -1));
       }, { passive: true });
 
-      const requested = Number(location.hash.replace("#slide-", "")) - 1;
-      show(Number.isFinite(requested) && requested >= 0 ? requested : 0);
+      const requested = slides.findIndex((slide) => `#${slide.id}` === location.hash);
+      show(requested >= 0 ? requested : 0);
     })();
   </script>
 </body>

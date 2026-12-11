@@ -9,7 +9,7 @@
 Deploy agents on **Azure Kubernetes Service (AKS)** using **official AKS Pod Sandboxing** on an **Azure Linux** Kata node pool. **[agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)** (a Kubernetes SIG project) manages the agent lifecycle through `Sandbox` custom resources. This is the most controllable and customizable option, supporting both **ToB** scenarios with enterprise-specific technical requirements and **ToC** scenarios that require cost and performance tuning.
 
 > [!Note]
-> Unlike the hosted agent in Solution A, which runs in a Microsoft Foundry managed environment, Solution B hosts the agent in AKS Pod Sandboxing.
+> Unlike the hosted agent in Solution A, which runs in a Microsoft Foundry managed environment, Solution B runs the agent in AKS Pod Sandboxing.
 >
 > **Why agent-sandbox?** `agent-sandbox` is a CNCF/Kubernetes SIG project that provides a `Sandbox` CRD and controller for managing isolated, stateful, singleton agent pods with a **stable identity**, **persistent storage**, and **lifecycle management** (create, pause, resume, and hibernate). Its built-in hibernation provides the scale-to-zero mechanism used in this module.
 
@@ -39,11 +39,11 @@ This module **reuses the resources created by Module 1** instead of recreating t
 > **Run all commands in this README from the module root directory (`agenthost/module-03/`).**
 
 - **Module 1 deployed** (Blob, APIM, ACR, UAMI) — `deploymentSN` tag present on the RG
-- **Build the container image first:** run `bash build-container-image.sh` before AKS preparation or agent deployment. The preparation script does not build the image.
+- **Build the container image first:** run `bash build-container-image.sh` before AKS preparation or agent deployment.
 - `az` and `kubectl` installed, with Azure CLI logged in (`az login`)
 - Azure CLI `2.80.0+` for AKS Pod Sandboxing support
 - Permission to create the AKS cluster, node pools, federated identity credential, and role assignments. Role assignment creation requires `Microsoft.Authorization/roleAssignments/write` (for example, **Owner**, or **Contributor** plus **Role Based Access Control Administrator**).
-- Permission to run an ACR quick build and push its result to the Module 1 ACR. **Contributor** on the registry is sufficient; custom roles must include the ACR build and image push actions.
+- Permission to run an ACR quick image build and push the image to ACR. **Contributor** on the registry is sufficient; custom roles must include the ACR build and image push actions.
 
 ## Build the agent image (separate from AKS preparation)
 
@@ -53,21 +53,11 @@ From this module, run:
 bash build-container-image.sh
 ```
 
-This builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no local Docker or AKS cluster is required. Set `IMAGE_TAG` consistently for the build and preparation if using a custom tag. Building the image takes approximately 1–2 minutes.
+This builds `agent-src/` remotely in the Module 1 ACR as `agent-host:${IMAGE_TAG:-latest}`; no local Docker is required. Set `IMAGE_TAG` consistently for the build and preparation if using a custom tag. Building the image takes approximately 1–2 minutes.
 
 > [!tip]
-> - The helper uses its own absolute `agent-src/` build context and sets default environment-variable values in `.env`.
+> - The script uses its own absolute `agent-src/` build context and sets default environment-variable values in `.env`.
 > - When environment variables are configured through a Kubernetes Secret or ACA Sandbox at runtime, the runtime values take precedence over the defaults in `.env`.
-
-### Shared network and identity
-
-AKS uses **Azure CNI Overlay**: pod CIDR `10.42.0.0/16`, service CIDR `10.41.0.0/16`, and DNS service IP `10.41.0.10`. Node pools use Module 1's `sboxvnet-<SN>/aks-subnet` (`10.40.16.0/20`). The existing Azure network-policy setting (`networkPolicy: 'azure'`) is retained.
-
-The AKS node resource group is named `<RESOURCE_GROUP>-aks-node-<SN>`, for example `rg-agenthost-workshop-aks-node-abc123`. The shared VNet remains in the workshop resource group.
-
-> [!CAUTION]
-> An older AKS cluster created with an automatically managed VNet is not migrated in place by rerunning this module. Plan an intentional recreation or supported migration, including workload/state handling, before adopting the shared subnet.
-> The node resource group name can only be set when creating the cluster; an existing cluster must be recreated to adopt the new name.
 
 ---
 
@@ -79,7 +69,8 @@ The AKS node resource group is named `<RESOURCE_GROUP>-aks-node-<SN>`, for examp
 > They are equivalent; **DO NOT** run both.
 
 > [!IMPORTANT]
-> **Build the container image before preparing AKS.** From this module's root directory, run the following in order. If the image was already built above, do not repeat the build. Use the same `IMAGE_TAG` for both scripts.
+> - **Building the container image before preparing AKS is recommended.**
+> - Ensure that `build-container-image.sh` and `prepare-agent-sandbox.sh` use the same `IMAGE_TAG` value (as they do by default).
 
 ```bash
 bash prepare-agent-sandbox.sh
@@ -110,25 +101,27 @@ When the preparation succeeds, `prepare-agent-sandbox.sh` prints output similar 
 After `prepare-agent-sandbox.sh` completes, open the resource group in the Azure portal and confirm that the AKS cluster has been created:
 ![module-03-aks-created](../pic/module-03-aks-created.png)
 
-> [!note]
-> `prepare-agent-sandbox.sh` makes the following key changes:
->
-> 1. Reuse the separately built `agent-host:<IMAGE_TAG>` image in the existing ACR.
-> 2. Create the AKS cluster with OIDC, Workload Identity, and the Blob CSI driver. A precreated control-plane UAMI receives **Network Contributor** on the shared VNet before cluster creation. Both system and Kata node pools use `sboxvnet-<SN>/aks-subnet`. The kubelet identity receives **AcrPull** and **Storage Blob Data Contributor**; the application UAMI uses Workload Identity for APIM model inference.
-> 3. Add an autoscaling Azure Linux node pool with `KataVmIsolation`. This provides the `kata-vm-isolation` runtime used to isolate the agent pod in a lightweight VM.
-> 4. Install the `agent-sandbox` CRD and controller, which manage Sandbox creation and lifecycle transitions such as running and suspended states.
-> 5. Create a StorageClass, static PV, and PVC for the existing `agent-state` container, then render `agent-sandbox.yaml` with the PVC mounted at `/app/app/data`. The script does not deploy the Sandbox.
-
+`prepare-agent-sandbox.sh` applies the following configuration:
+- Uses the `agent-host:<IMAGE_TAG>` image built and pushed to ACR by `build-container-image.sh`.
+- Creates the AKS cluster with OIDC, Workload Identity, and the Blob CSI driver. A precreated control-plane UAMI receives **Network Contributor** on the shared VNet before cluster creation. Both system and Kata node pools use `sboxvnet-<SN>/aks-subnet`. The kubelet identity receives **AcrPull** and **Storage Blob Data Contributor**; the application UAMI uses Workload Identity for APIM model inference.
+- Adds an autoscaling Azure Linux node pool with `KataVmIsolation`. This provides the `kata-vm-isolation` runtime used to isolate the agent pod in a lightweight VM.
+- Installs the `agent-sandbox` CRD and controller, which manage Sandbox creation and lifecycle transitions such as running and suspended states.
+- Creates a StorageClass, static PV, and PVC for the existing `agent-state` container, then renders `agent-sandbox.yaml` with the PVC mounted at `/app/app/data`. The script does not deploy the Sandbox.
+- Names the AKS node resource group `<RESOURCE_GROUP>-aks-node-<SN>`, for example `rg-agenthost-workshop-aks-node-abc123`.
+- Uses **Azure CNI Overlay**:
+  - Pod CIDR `10.42.0.0/16`, service CIDR `10.41.0.0/16`, and DNS service IP `10.41.0.10`.
+  - Node pools use Module 1's `sboxvnet-<SN>/aks-subnet` (`10.40.16.0/20`).
+  - Uses Azure network policy (`networkPolicy: 'azure'`).
 
 > [!IMPORTANT]
 > To construct the agent-sandbox release manifest URL, `prepare-agent-sandbox.sh` sets `AGENT_SANDBOX_VERSION` to a 
-> default value which could not be the up-to-date version or fit for your needs.
+> default value (currently `0.5.2`), which may not be the latest version or fit your needs.
 > You can override the `AGENT_SANDBOX_VERSION` value to a release tag. Check the available value from
 > https://github.com/kubernetes-sigs/agent-sandbox/releases.
 
 **Next:**
 
-- Module 1 already provisions Blob Private Link and DNS in the shared VNet. Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
+- Continue to [Deploy agent in Sandbox](#deploy-agent-in-sandbox).
 
 ---
 
@@ -318,9 +311,7 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 </details>
 
 ---
-Module 1 owns the shared network and Blob Private Link. Its normal Bicep deployment already creates the Private Endpoint and DNS resources; see [Module 1](../module-01/README.md#shared-networking-and-blob-private-link) for repair/reapply instructions. The Blob CSI driver continues to use the standard Blob hostname, resolved privately within `sboxvnet-<SN>`.
 
----
 <a id="deploy-agent-in-sandbox"></a>
 
 ## Deploy agent in Sandbox

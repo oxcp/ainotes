@@ -18,7 +18,7 @@ Bash 主部署路径在 Module-01 已有存储账户中创建/复用私有 `data
 不重新部署账户/Blob 服务，也不修改网络/版本控制/RBAC；然后使用组级共享 `AzureBlobByo` 卷和已分配的托管身份，
 将它只读挂载到 Chat 和 Data Processing 的 `/kb-data`；Orchestrator、RAG 和 SQL 不挂载。
 根入口自动推导 `KB_STORAGE_CONTAINER_ID`；独立 `deploy-aca.sh` 仍要求显式提供它。详见
-[挂载前提](../readme_CN.md#挂载已有私有-blobbash-部署必需)。
+[部署步骤中的挂载配置](../readme_CN.md#步骤-2--一键式部署)。
 所有挂载必须通过真实挂载点及 UID 10001 读取检查，之后才会激活任何 Agent。
 应用的 Blob SDK 适配器保持不变。此自动挂载仅属于 Bash 路径；
 可选 Python 预配工具和 AKS 渲染器尚未实现它。

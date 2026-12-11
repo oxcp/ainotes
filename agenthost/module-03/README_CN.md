@@ -9,7 +9,7 @@
 使用 **Azure Kubernetes Service (AKS)**，在 **Azure Linux** Kata 节点池上通过**官方 AKS Pod Sandboxing** 部署 Agent。**[agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)**（一个 Kubernetes SIG 项目）通过 `Sandbox` 自定义资源管理 Agent 生命周期。这是可控性和可自定义性最高的选项，既支持具有企业特定技术要求的 **ToB** 场景，也支持需要成本和性能优化的 **ToC** 场景。
 
 > [!Note]
-> 与解决方案 A 中运行于 Microsoft Foundry 托管环境的托管 Agent 不同，解决方案 B 在 AKS Pod Sandboxing 中托管 Agent。
+> 与解决方案 A 中运行于 Microsoft Foundry 托管环境的托管 Agent 不同，解决方案 B 在 AKS Pod Sandboxing 中运行 Agent。
 >
 > **为什么选择 agent-sandbox？** `agent-sandbox` 是一个 CNCF/Kubernetes SIG 项目，提供 `Sandbox` CRD 和控制器，用于管理隔离、有状态、单实例的 Agent Pod，并提供**稳定标识**、**持久存储**和**生命周期管理**（创建、暂停、恢复和休眠）。其内置休眠功能提供了本模块使用的缩容到零机制。
 
@@ -39,11 +39,11 @@
 > **请从模块根目录 (`agenthost/module-03/`) 运行本 README 中的所有命令。**
 
 - **已部署模块 1**（Blob、APIM、ACR、UAMI）— RG 中存在 `deploymentSN` 标记
-- **先构建容器镜像：** 准备 AKS 或部署 Agent 之前，运行 `bash build-container-image.sh`。准备脚本不会构建镜像。
+- **先构建容器镜像：** 准备 AKS 或部署 Agent 之前，运行 `bash build-container-image.sh`。
 - 已安装 `az` 和 `kubectl`，且已登录 Azure CLI (`az login`)
 - Azure CLI `2.80.0+`，以支持 AKS Pod Sandboxing
 - 有权创建 AKS 群集、节点池、联合标识凭据和角色分配。创建角色分配需要 `Microsoft.Authorization/roleAssignments/write`（例如 **Owner**，或 **Contributor** 加 **Role Based Access Control Administrator**）。
-- 有权运行 ACR 快速生成，并将结果推送到模块 1 的 ACR。在注册表上拥有 **Contributor** 即可；自定义角色必须包括 ACR 生成和映像推送操作。
+- 有权运行 ACR 快速生成镜像，并将镜像推送到 ACR。在注册表上拥有 **Contributor** 即可；自定义角色必须包括 ACR 生成和映像推送操作。
 
 ## 构建 Agent 镜像（独立于 AKS 准备）
 
@@ -53,21 +53,11 @@
 bash build-container-image.sh
 ```
 
-此脚本在模块 1 的 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`；无需本地 Docker 或 AKS 群集。使用自定义标签时，请为构建和准备步骤设置一致的 `IMAGE_TAG`。构建镜像大约执行1~2分钟。
+此脚本在模块 1 的 ACR 中远程构建 `agent-src/`，镜像为 `agent-host:${IMAGE_TAG:-latest}`；无需本地 Docker。使用自定义标签时，请为构建和准备步骤设置一致的 `IMAGE_TAG`。构建镜像大约执行1~2分钟。
 
 > [!tip]
-> - 辅助脚本使用自身的绝对 `agent-src/` 构建上下文，设置 `.env` 中环境变量默认值
-> - 如果运行智能体时，通过 Kubernetes Secret 配置环境变量，或通过 ACA Sandbox 环境变量配置，则以运行时配置的值优先（替代 `.env` 中提供的默认值）。
-
-### 共享网络与身份
-
-AKS 使用 **Azure CNI Overlay**：Pod CIDR 为 `10.42.0.0/16`，Service CIDR 为 `10.41.0.0/16`，DNS Service IP 为 `10.41.0.10`。节点池使用模块 1 的 `sboxvnet-<SN>/aks-subnet`（`10.40.16.0/20`）。保留现有 Azure 网络策略设置（`networkPolicy: 'azure'`）。
-
-AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`，例如 `rg-agenthost-workshop-aks-node-abc123`。共享 VNet 仍位于研讨会资源组中。
-
-> [!CAUTION]
-> 对于以前使用自动托管 VNet 创建的 AKS 群集，重新运行本模块不会执行就地网络迁移。采用共享子网之前，请有计划地重新创建群集或执行受支持的迁移，并安排工作负载及状态处理。
-> 节点资源组名称只能在创建群集时设置；已有群集需重新创建才能采用新名称。
+> - 脚本使用自身的绝对 `agent-src/` 构建上下文，设置 `.env` 中环境变量默认值
+> - 如果运行 Agent 时，通过 Kubernetes Secret 配置环境变量，或通过 ACA Sandbox 环境变量配置，则以运行时配置的值优先（覆盖 `.env` 中提供的默认值）。
 
 ---
 
@@ -79,7 +69,8 @@ AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`，例如 `rg-agent
 > 两者等效；**请勿**同时运行。
 
 > [!IMPORTANT]
-> **准备 AKS 之前必须先构建容器镜像。** 从本模块根目录依次执行以下命令；如果上面已完成镜像构建，无需重复构建。两个脚本请使用相同的 `IMAGE_TAG`。
+> - **准备 AKS 之前建议先构建容器镜像。**。
+> - 确保 `build-container-image.sh` 和 `prepare-agent-sandbox.sh` 两个脚本中 `IMAGE_TAG` 的值相同（默认情况）。
 
 ```bash
 bash prepare-agent-sandbox.sh
@@ -110,25 +101,27 @@ bash prepare-agent-sandbox.sh
 `prepare-agent-sandbox.sh` 完成后，在 Azure 门户中打开资源组，并确认已创建 AKS 群集：
 ![module-03-aks-created](../pic/module-03-aks-created.png)
 
-> [!note]
-> `prepare-agent-sandbox.sh` 会进行以下关键更改：
->
-> 1. 复用已单独构建到现有 ACR 的 `agent-host:<IMAGE_TAG>` 镜像。
-> 2. 创建启用了 OIDC、Workload Identity 和 Blob CSI 驱动程序的 AKS 群集。预先创建控制平面 UAMI，并在创建群集前授予其共享 VNet 上的 **Network Contributor**。系统和 Kata 节点池均使用 `sboxvnet-<SN>/aks-subnet`。kubelet 标识获得 **AcrPull** 和 **Storage Blob Data Contributor**；应用 UAMI 仍通过 Workload Identity 访问 APIM 进行模型推理。
-> 3. 添加启用了自动缩放且使用 `KataVmIsolation` 的 Azure Linux 节点池。这会提供用于在轻量级 VM 中隔离 Agent Pod 的 `kata-vm-isolation` 运行时。
-> 4. 安装 `agent-sandbox` CRD 和控制器，它们管理 Sandbox 的创建和生命周期转换，例如运行和挂起状态。
-> 5. 为现有 `agent-state` 容器创建 StorageClass、静态 PV 和 PVC，然后呈现 `agent-sandbox.yaml`，其中 PVC 挂载在 `/app/app/data`。该脚本不会部署 Sandbox。
-
+`prepare-agent-sandbox.sh` 会进行以下配置：
+- 使用由脚本 `build-container-image.sh` 构建并推送到 ACR 的 `agent-host:<IMAGE_TAG>` 镜像。
+- 创建启用了 OIDC、Workload Identity 和 Blob CSI 驱动程序的 AKS 群集。预先创建控制平面 UAMI，并在创建群集前授予其共享 VNet 上的 **Network Contributor**。系统和 Kata 节点池均使用 `sboxvnet-<SN>/aks-subnet`。kubelet 标识获得 **AcrPull** 和 **Storage Blob Data Contributor**；应用 UAMI 仍通过 Workload Identity 访问 APIM 进行模型推理。
+- 添加启用了自动缩放且使用 `KataVmIsolation` 的 Azure Linux 节点池。这会提供用于在轻量级 VM 中隔离 Agent Pod 的 `kata-vm-isolation` 运行时。
+- 安装 `agent-sandbox` CRD 和控制器，它们管理 Sandbox 的创建和生命周期转换，例如运行和挂起状态。
+- 为现有 `agent-state` 容器创建 StorageClass、静态 PV 和 PVC，然后呈现 `agent-sandbox.yaml`，其中 PVC 挂载在 `/app/app/data`。该脚本不会部署 Sandbox。
+- AKS 节点资源组命名为 `<RESOURCE_GROUP>-aks-node-<SN>`，例如 `rg-agenthost-workshop-aks-node-abc123`。
+- AKS 使用 **Azure CNI Overlay**：
+  - Pod CIDR 为 `10.42.0.0/16`，Service CIDR 为 `10.41.0.0/16`，DNS Service IP 为 `10.41.0.10`。
+  - 节点池使用模块 1 的 `sboxvnet-<SN>/aks-subnet`（`10.40.16.0/20`）。
+  - 使用 Azure 网络策略（`networkPolicy: 'azure'`）。
 
 > [!IMPORTANT]
 > 为了构造 agent-sandbox 发布清单 URL，`prepare-agent-sandbox.sh` 会将 `AGENT_SANDBOX_VERSION` 设置为一个
-> 默认值，该值可能不是最新版本，也可能不适合你的需求。
+> 默认值（当前是`0.5.2`），该值可能不是最新版本，也可能不适合您的需求。
 > 可以将 `AGENT_SANDBOX_VERSION` 值替换为某个发布标记。请从以下位置查看可用值：
 > https://github.com/kubernetes-sigs/agent-sandbox/releases。
 
 **下一步：**
 
-- 模块 1 已在共享 VNet 中部署 Blob Private Link 和 DNS。继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
+- 继续前往[在 Sandbox 中部署 Agent](#deploy-agent-in-sandbox)。
 
 ---
 
@@ -317,9 +310,7 @@ sed "s|<ACR_NAME>|${ACR_NAME}|g; s|<IMAGE_TAG>|${IMAGE_TAG}|g; s|<NAMESPACE>|${N
 </details>
 
 ---
-模块 1 负责共享网络及 Blob Private Link。其常规 Bicep 部署已创建 Private Endpoint 和 DNS 资源；修复或重新应用请参阅[模块 1](../module-01/README_CN.md#共享网络与-blob-private-link)。Blob CSI 驱动程序继续使用标准 Blob 主机名，在 `sboxvnet-<SN>` 中解析为专用地址。
 
----
 <a id="deploy-agent-in-sandbox"></a>
 
 ## 在 Sandbox 中部署 Agent
