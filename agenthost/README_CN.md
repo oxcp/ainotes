@@ -22,7 +22,7 @@
 ### 基础部分：
 - **目标场景**：ToB 企业场景和 ToC 消费者场景，两者在隔离、扩展、身份验证和成本方面各有不同的优先级。
 - **解决方案（有关详细信息，请参阅[方案设计](./module-00/README_CN.md)）**：
-  - **解决方案 A**：Azure AI Foundry Hosted Agent（ToB 托管）— 最快捷的入门路径，提供原生状态和身份验证，以及强大的治理和安全性。
+  - **解决方案 A**：Microsoft Foundry Hosted Agent（ToB 托管）— 最快捷的入门路径，提供原生状态和身份验证，以及强大的治理和安全性；支持 **Foundry 托管基础设施**，也可选 **Foundry Hosted Agent on AKS（BYO-AKS）** 在用户管理的 AKS 上运行，同时仍由 Foundry 执行 Agent 管理。
   - **解决方案 B**：AKS + agent-sandbox 沙盒（ToB / ToC）— 高度可定制：满足 ToB 特有的企业技术要求，或针对 ToC 优化成本和性能。
   - **解决方案 C**：ACA 沙盒（ToC / ToB） — 服务托管的沙盒隔离，支持挂起/恢复，快照保持运行状态。
     <!-- - **可选学习路径**：ACA Dynamic Sessions — 使用 Hyper-V 隔离的会话池，实现低延迟的临时执行。 -->
@@ -205,7 +205,7 @@ Fix suggestion:
 |---|---|---|---|
 | [module-00](./module-00/README_CN.md) | 方案设计 | 10 分钟 | 了解目标场景、智能体状态模式和三种托管解决方案。 |
 | [module-01](./module-01/README_CN.md) | 核心基础设施设置 | 30 分钟 | 部署所有托管解决方案共用的 Azure 基础设施。 |
-| [module-02](./module-02/README_CN.md) | 解决方案 A：Foundry Hosted Agent | 30 分钟 | 部署具有原生状态、身份验证、治理和 AI Gateway 集成的托管 Foundry 智能体。 |
+| [module-02](./module-02/README_CN.md) | 解决方案 A：Foundry Hosted Agent | 30 分钟 | 部署 Foundry 托管智能体，提供两种运行方案：[Foundry 托管基础设施](./module-02/README_CN.md#foundry-hosted-agent) 或 [用户管理的 AKS（BYO-AKS）](./module-02/foundry-on-aks/README_CN.md)，支持原生状态、身份验证、治理与 APIM AI Gateway 集成。 |
 | [module-03](./module-03/README_CN.md) | 解决方案 B：AKS + agent-sandbox | 30 分钟 | 在 AKS 上部署可定制的智能体运行时，具备沙盒隔离、持久状态和工作负载标识。 |
 | [module-04](./module-04/README_CN.md) | 解决方案 C：ACA Sandboxes | 30 分钟 | 在 ACA Sandboxes 中部署具有微型 VM 隔离及挂起/恢复功能的智能体。<!-- ，并探索作为可选路径的 Dynamic Sessions。 --> |
 | [module-05](./module-05/README_CN.md) | 总结与资源释放 | 5 分钟 | 比较解决方案，梳理选型指南、成本优化和生产环境强化建议，并在不继续 Module-06 或已完成该模块后释放研讨会资源。 |
@@ -258,16 +258,30 @@ agenthost/
 │   ├── deploy-storage-private-link.sh ← 在已有共享 VNet 中修复/重新应用 Blob Private Link
 │   └── storage-private-link.bicep ← 默认 Blob Private Endpoint 和 Private DNS 连接
 ├── module-02/
-│   ├── README.md                ← Foundry 托管智能体 azd 部署步骤
-│   ├── README_CN.md             ← 中文托管智能体部署指南
+│   ├── README.md                ← 解决方案 A 概览（Foundry 托管与 BYO-AKS）及方案 1 部署步骤
+│   ├── README_CN.md             ← 中文解决方案 A 概览及方案 1 部署指南
 │   ├── azure.yaml               ← azd init 使用的托管智能体清单（引用 agent-src）
-│   ├── ai-gateway-inbound-policy.xml ← AI Gateway 的 APIM 入站策略（网关模式）
-│   └── agent-src/               ← Agent Framework 应用源代码
-│       ├── main.py              ← 托管智能体应用入口
-│       ├── requirements.txt     ← Python 依赖项
-│       ├── Dockerfile           ← 智能体容器映像
-│       ├── .azdignore           ← azd 打包排除项
-│       └── .dockerignore        ← 容器生成排除项
+│   ├── ai-gateway-inbound-policy.xml ← 可选的 APIM 入站策略片段
+│   ├── agent-src/               ← Agent Framework 应用源代码（方案 1 与方案 2 共用）
+│   │   ├── main.py              ← 托管智能体应用入口
+│   │   ├── requirements.txt     ← Python 依赖项
+│   │   ├── Dockerfile           ← 智能体容器映像
+│   │   ├── .azdignore           ← azd 打包排除项
+│   │   └── .dockerignore        ← 容器生成排除项
+│   └── foundry-on-aks/          ← 方案 2：在用户管理的 AKS 上运行 Foundry 托管智能体（BYO-AKS）
+│       ├── README.md            ← BYO-AKS 预配、验证和清理指南
+│       ├── README_CN.md         ← 中文 BYO-AKS 指南
+│       ├── setup.sh             ← 端到端 BYO-AKS 预配脚本（复用 module-01 共享 VNet/UAMI/ACR/APIM）
+│       ├── setup.ps1            ← 在 WSL 中调用 setup.sh 的 PowerShell 包装脚本
+│       ├── provision_aks.sh     ← AKS 集群与 Kata 沙盒节点池预配辅助脚本
+│       ├── cleanup.sh           ← 安全清理脚本（删除并 purge Foundry 账户、AKS、专用 UAMI 与快照存储）
+│       ├── azure.yaml           ← 绑定到 BYO-AKS Foundry 项目和 /foundry-aks APIM 路由的 azd 清单
+│       ├── resources.bicep      ← 复用 module-01 VNet/foundry-aks-subnet/UAMI/ACR/DNS，创建快照存储与专用 UAMI
+│       ├── hosting-permissions.bicep ← AKS 托管、快照联合身份和 ACR 拉取所需 RBAC
+│       ├── foundry.bicep        ← 带 ManagedCluster（AKS）托管配置的 Foundry 账户
+│       ├── foundry-project.bicep ← Foundry 项目、gpt-5.4-mini 模型部署和 ACR 连接
+│       ├── apim-gateway.bicep   ← 在共享 APIM 中新增专用 /foundry-aks API、backend、策略及 RBAC
+│       └── tests/               ← 模拟部署流、网关模板、客户端和清理脚本测试
 ├── module-03/
 │   ├── README.md                ← AKS + agent-sandbox 准备、部署、验证和体系结构说明
 │   ├── README_CN.md             ← 中文 AKS 沙盒指南

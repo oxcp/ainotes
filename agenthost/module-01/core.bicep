@@ -159,6 +159,12 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         }
       }
       {
+        name: 'foundry-aks-subnet'
+        properties: {
+          addressPrefix: '10.40.4.0/22'
+        }
+      }
+      {
         name: 'aca-subnet'
         properties: {
           addressPrefix: '10.40.32.0/23'
@@ -482,6 +488,7 @@ resource foundryDefender 'Microsoft.CognitiveServices/accounts/defenderForAISett
 output storageAccountName string = storage.name
 output vnetId string = vnet.id
 output aksSubnetId string = '${vnet.id}/subnets/aks-subnet'
+output foundryAksSubnetId string = '${vnet.id}/subnets/foundry-aks-subnet'
 output acaSubnetId string = '${vnet.id}/subnets/aca-subnet'
 output blobPrivateEndpointId string = storagePrivateLink.outputs.privateEndpointId
 output blobPrivateDnsZoneId string = storagePrivateLink.outputs.privateDnsZoneId

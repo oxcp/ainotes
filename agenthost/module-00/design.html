@@ -1048,7 +1048,7 @@
           <article class="card solution reveal">
             <span class="letter">A</span>
             <h3>Foundry Hosted Agent</h3>
-            <p>Managed lifecycle, state, identity, and governance with the fastest time-to-value.</p>
+            <p>Managed lifecycle, state, identity, and governance with the fastest time-to-value; optional BYO-AKS hosting.</p>
             <div class="selection-cue">Choose when managed enterprise governance is the priority.</div>
             <div class="fit"><span class="tag">Managed B2B</span></div>
           </article>
@@ -1118,13 +1118,13 @@
           </div>
         </div>
         <div class="path-two reveal">
-          <span class="path-label">PATH 2 - SOLUTION A ONLY</span>
+          <span class="path-label">PATH 2 (DIRECT) - SOLUTION A ONLY</span>
           <div class="diagram">
             <div class="node"><div><strong>Hosted Agent</strong><span>Foundry-assigned identity</span></div></div>
             <div class="arrow">--&gt;</div>
-            <div class="node"><div><strong>Foundry Project</strong><span>ProjectManagedIdentity</span></div></div>
+            <div class="node"><div><strong>Foundry Project</strong><span>Direct project endpoint</span></div></div>
             <div class="arrow">--&gt;</div>
-            <div class="node"><div><strong>APIM AI Gateway</strong><span>Governed route to the LLM</span></div></div>
+            <div class="node"><div><strong>Foundry LLM</strong><span>Direct inference</span></div></div>
           </div>
         </div>
       </div>
@@ -1134,7 +1134,7 @@
     <section class="slide blueprint-slide blueprint-foundry" id="slide-9">
       <div class="content">
         <p class="eyebrow reveal">Solution A - Architecture</p>
-        <h2 class="reveal">Foundry Hosted Agent: two governed paths to one model</h2>
+        <h2 class="reveal">Foundry Hosted Agent: gateway or direct model access</h2>
         <div class="blueprint reveal-scale">
           <svg class="bp-wires" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">
             <defs><marker id="arrow-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#39b6ff"/></marker></defs>
@@ -1142,24 +1142,22 @@
             <path d="M426 220 C510 220 520 95 600 95" marker-end="url(#arrow-a)"/>
             <path d="M750 95 C860 95 925 220 1015 220" marker-end="url(#arrow-a)"/>
             <path d="M426 250 C500 250 520 365 576 365" marker-end="url(#arrow-a)"/>
-            <path d="M726 365 H816" marker-end="url(#arrow-a)"/>
-            <path d="M966 365 C1010 365 995 260 1015 245" marker-end="url(#arrow-a)"/>
+            <path d="M726 365 C860 365 925 250 1015 245" marker-end="url(#arrow-a)"/>
             <path class="secondary" d="M351 278 V350" marker-end="url(#arrow-a)"/>
           </svg>
           <div class="bp-node pos-user"><div><strong>Enterprise user</strong><span>HTTPS request</span></div></div>
-          <div class="bp-node primary pos-agent"><div><strong>Foundry Hosted Agent</strong><span>Managed sandbox, identity, and lifecycle</span></div></div>
+          <div class="bp-node primary pos-agent"><div><strong>Foundry Hosted Agent</strong><span>Managed sandbox (or optional BYO-AKS)</span></div></div>
           <div class="bp-node satellite pos-blob"><div><strong>Azure Blob</strong><span>Durable per-agent state</span></div></div>
           <div class="bp-node pos-apim-top"><div><strong>APIM API</strong><span>Validate agent-generated Entra token</span></div></div>
-          <div class="bp-node pos-project"><div><strong>Foundry project</strong><span>Foundry-assigned identity</span></div></div>
-          <div class="bp-node pos-gateway"><div><strong>APIM AI gateway</strong><span>ProjectManagedIdentity connection</span></div></div>
-          <div class="bp-node primary pos-model"><div><strong>Foundry model</strong><span>Shared governed inference</span></div></div>
-          <span class="bp-path path-one">PATH 1</span>
-          <span class="bp-path path-two">PATH 2</span>
+          <div class="bp-node pos-project"><div><strong>Foundry project</strong><span>Direct project endpoint</span></div></div>
+          <div class="bp-node primary pos-model"><div><strong>Foundry model</strong><span>Shared project inference</span></div></div>
+          <span class="bp-path path-one">PATH 1 · GATEWAY</span>
+          <span class="bp-path path-two">PATH 2 · DIRECT</span>
         </div>
         <div class="bp-caption stagger">
-          <div class="reveal"><b>Managed runtime</b> - endpoint, identity, scaling, state, and lifecycle are platform services.</div>
-          <div class="reveal"><b>Path 1</b> - agent to APIM API to model using an agent-generated Entra token.</div>
-          <div class="reveal"><b>Path 2</b> - agent to Foundry project to registered APIM AI gateway to model.</div>
+          <div class="reveal"><b>Path 1 (gateway)</b> - agent sends an Entra token to APIM API, which validates it and forwards to Foundry using APIM's managed identity.</div>
+          <div class="reveal"><b>Path 2 (direct)</b> - agent calls the Foundry project endpoint directly to invoke the model.</div>
+          <div class="reveal"><b>Option: Hosted Agent on AKS</b> - run Foundry Hosted Agent on customer-managed AKS using <code>gateway</code> mode via APIM. Using <code>direct</code> mode connects directly to the Foundry project endpoint and requires granting each agent's principal ID the <b>Foundry User</b> (formerly <b>Azure AI User</b>) RBAC role (or <b>Cognitive Services OpenAI User</b> for direct account-level OpenAI endpoints).</div>
         </div>
       </div>
       <span class="slide-number">09 / 21</span>
@@ -1241,7 +1239,7 @@
         <div class="timeline stagger">
           <article class="module reveal"><h3>00<br>Introduction</h3><p>Problem framing and architecture overview.</p><span class="time">10 MIN</span></article>
           <article class="module reveal"><h3>01<br>Core Infrastructure Setup</h3><p>Foundry project, network, storage account &amp; Private Link, image registry, APIM, user-assigned managed identity.</p><span class="time">30 MIN</span></article>
-          <article class="module reveal"><h3>02<br>Foundry Hosted</h3><p>Managed host agent, state, and scale-to-zero.</p><span class="time">30 MIN</span></article>
+          <article class="module reveal"><h3>02<br>Foundry Hosted</h3><p>Managed hosted agent (with optional AKS hosting), state, and scale-to-zero.</p><span class="time">30 MIN</span></article>
           <article class="module reveal"><h3>03<br>AKS Sandboxes</h3><p>Image build, Kata isolation, Sandbox lifecycle management.</p><span class="time">30 MIN</span></article>
           <article class="module reveal"><h3>04<br>ACA Sandboxes</h3><p>Micro-VM runtime, sandbox isolation, lifecycle management, snapshots to preserve and restore execution state.</p><span class="time">30 MIN</span></article>
           <article class="module reveal"><h3>05<br>Summary and Resource Cleanup</h3><p>Selection guidance, production hardening and cost optimization recommendations, resource cleanup.</p><span class="time">5 MIN</span></article>

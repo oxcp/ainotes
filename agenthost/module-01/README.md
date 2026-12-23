@@ -208,8 +208,10 @@ After the template deployed, you have a resource group created with below resour
 > 11. **APIM backend** `foundry-backend`, which points to the Foundry project endpoint and validates the backend TLS certificate and hostname.
 > 12. **APIM API** `workshop-ai-gateway` at path `/foundry`, with subscription keys disabled and two operations: `responses` (`POST /openai/v1/responses`) and `get-response` (`GET /responses/{response-id}`).
 > 13. **APIM API policy** that validates the caller's Entra ID token with `validate-jwt`, selects `foundry-backend`, and authenticates to Foundry as the APIM system-assigned managed identity through `authentication-managed-identity` using the `https://ai.azure.com` resource.
-> 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`, attached to `sboxvnet-<SN>-aks-nsg` allowing inbound TCP port 80 by default), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
+> 14. **Shared VNet** `sboxvnet-<SN>` (`10.40.0.0/16`) in the workshop resource group, with `aks-subnet` (`10.40.16.0/20`, attached to `sboxvnet-<SN>-aks-nsg` allowing inbound TCP port 80 by default), `foundry-aks-subnet` (`10.40.4.0/22`), `aca-subnet` (`10.40.32.0/23`, delegated to **`Microsoft.App/environments`**), and `private-link-subnet` (`10.40.1.0/24`).
 > 15. **Blob Private Endpoint** in `private-link-subnet`, plus the `privatelink.blob.core.windows.net` Private DNS zone, VNet link, and DNS zone group. This does **not** change the Storage account's public network access policy. Private blob/container access and public network access are separate settings.
+
+Existing deployments need the new subnet added before using Foundry on AKS. See the [Foundry on AKS prerequisites](../module-02/foundry-on-aks/README.md#prerequisites); check for address-range conflicts before adding it.
 
 <!--
 ### Shared networking and Blob Private Link
@@ -300,6 +302,7 @@ This response confirms that the deployed APIM instance can operate as a standalo
 
 ---
 
+<!--
 ## Step 4 — Add APIM to the Foundry project as a native AI gateway
 
 In module-02, agents run as Foundry hosted agents. They can access the Foundry project endpoints through either of the following routing modes:
@@ -338,6 +341,7 @@ To configure APIM as the Foundry project's native AI gateway, complete the follo
 ![module-01-AIGW-added-APIM-API-added](../pic/module-01-AIGW-added-APIM-API-added.png)
 
 ---
+-->
 ## Files in This Module
 
 | File | Description |

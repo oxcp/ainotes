@@ -6,19 +6,28 @@
 
 ## 概述
 
-Foundry 基础设施——`foundry-agenthost-<deploymentSN>` 帐户、`maf-agent-prj` 项目、`gpt-5.4-mini` 部署、Defender for AI、RAI 策略和 APIM AI 网关——由 **module-01** 预配。本模块使用 `azd` 部署托管 Agent 本身，并基于 Microsoft Foundry 官方托管 Agent 示例：
+本模块（解决方案 A）提供**两种部署方案**来运行 Microsoft Foundry 托管 Agent：
+
+| 方案 | 运行基础设施 | 管理与治理 | 操作指南 |
+| --- | --- | --- | --- |
+| **方案 1：Foundry Hosted Agent** | 运行在 **Foundry 托管的基础设施**中（托管沙盒计算、扩缩容与生命周期）。 | 由 Microsoft Foundry 统一管理。 | [跳转到 Foundry Hosted Agent 操作步骤](#foundry-hosted-agent) |
+| **方案 2：Foundry Hosted Agent on AKS（BYO-AKS）** | 将 Agent 运行在**用户管理的 AKS 基础设施**中（专用 Kata 微型 VM 沙盒节点池）。 | Agent 的管理（版本、终结点、身份与生命周期）**仍然由 Microsoft Foundry 执行**。 | [Foundry Hosted Agent on AKS 操作指南](./foundry-on-aks/README_CN.md) |
+
+对于**方案 1**，Foundry 基础设施——`foundry-agenthost-<deploymentSN>` 帐户、`maf-agent-prj` 项目、`gpt-5.4-mini` 部署、Defender for AI、RAI 策略和 APIM AI 网关——由 **module-01** 预配。本指南使用 `azd` 部署托管 Agent 本身，并基于 Microsoft Foundry 官方托管 Agent 示例：
 
 https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/hosted-agents/agent-framework/responses/01-basic
 
 ## 学习目标
 
-- 使用 `azd` 初始化、在本地运行、部署和调用托管 Agent
-- 使用 module-01 中创建的 `maf-agent-prj` 项目和 `gpt-5.4-mini` 部署
+- 了解解决方案 A 下的两种托管方案选择：Foundry 托管运行时与用户管理的 AKS（`foundry-on-aks`）
 - 支持**两种模型路由模式**，并通过单个环境变量 (`MODEL_ROUTING`) 在两者之间切换：
   - `direct` — Agent 直接调用 Foundry 项目终结点
   - `gateway` — Agent 通过 module-01 APIM AI 网关调用模型
 
-## 先决条件
+<a id="foundry-hosted-agent"></a>
+## 方案 1 — Foundry Hosted Agent（Foundry 托管基础设施）
+
+### 先决条件
 
 - 已部署模块 1（Foundry 帐户 `foundry-agenthost-<deploymentSN>`、项目 `maf-agent-prj`、模型 `gpt-5.4-mini`）
 - module-01 资源组仍包含 `deploymentSN` 标记
@@ -114,14 +123,16 @@ cd maf-agent
 
 > [!TIP]
 > `direct` 和 `gateway` 表示到 LLM 的两条不同请求路径：
-> - `direct`：Agent → Foundry 项目终结点 → APIM Foundry 原生 AI 网关 → LLM 部署
+> - `direct`：Agent → Foundry 项目终结点 → LLM 部署
 > - `gateway`：Agent → APIM 独立 AI 网关 (`/foundry`) → Foundry 项目终结点 → LLM 部署
+>
+> 在 `gateway` 模式下，客户端使用 bearer-token provider，使 Entra 令牌在长时间运行的会话中能够刷新。
 >
 > 两条路径的比较：
 >| 方面 | `direct` | `gateway`（默认） |
 >|---|---|---|
->| 客户端连接到 | `FoundryChatClient` → 项目终结点 | `OpenAIChatClient` → `<gateway>/responses` |
->| 模型身份验证 | Agent 标识在 Foundry 帐户上拥有 **Azure AI User**（module-01 RBAC）。它会自动获得 Foundry 项目的信任 | **最终调用方** Entra 令牌在 HTTP 标头中发送，例如 `Authorization: ******`。**APIM** 通过 `validate-jwt` 策略验证调用，然后 APIM 使用自身的托管标识向 Foundry 重新进行身份验证；该标识拥有 Foundry RBAC |
+>| 客户端连接到 | `FoundryChatClient` → 项目终结点 | `OpenAIChatClient` → `<gateway>/openai/v1/responses` |
+>| 模型身份验证 | Hosted Agent 使用自身的 Agent identity 访问项目终结点。项目身份需要账户上的 **Foundry User**；创建项目时可能自动分配该角色。 | Agent 向 **APIM** 发送 Entra 令牌，APIM 验证后使用自身的系统分配托管身份向 Foundry 重新认证；该身份拥有 Foundry RBAC。 |
 >| 优点 | 跳数更少 → 延迟更低；无需部署额外组件；RBAC 最简单；默认策略 | 集中治理：身份验证、速率限制、配额、日志记录、缓存、密钥轮换；隐藏 Foundry 终结点；为多个调用方提供统一入口 |
 >| 缺点 | 无集中式限制/可观测性；每个调用方都需要直接 Foundry RBAC；终结点向每个客户端公开 | 额外一跳 → 增加延迟和 APIM 成本；需要令牌身份验证；需要运维的组件更多 |
 >| 最适合 | 简单、低规模 Agent | 企业网关、众多使用者、策略实施 |
@@ -273,8 +284,9 @@ azd ai agent invoke "Hi"
 ---
 ## 体系结构
 
-- Agent 作为 Microsoft Foundry 托管 Agent 运行，并使用模块 01 中创建的项目和模型部署。
-- `MODEL_ROUTING` 选择通过 Foundry 项目终结点直接访问，或通过 APIM AI 网关集中访问。
+- **方案 1（Foundry Hosted Agent）**运行在 Foundry 托管的基础设施中，并使用模块 01 中创建的项目和模型部署。
+- **方案 2（[Foundry Hosted Agent on AKS](./foundry-on-aks/README_CN.md)）**将 Agent 运行在用户管理的 AKS 基础设施中，同时仍由 Foundry 执行 Agent 管理；默认通过 APIM（`/foundry-aks`）采用 `gateway` 模式，若改用 `direct` 模式直连项目终结点，需为每个 Agent 的 Principal ID 授予 **Foundry User**（原 **Azure AI User**）RBAC 角色。
+- `MODEL_ROUTING` 用于选择 `gateway`（通过 APIM AI 网关集中访问）或 `direct`（直接调用 Foundry 项目终结点）。
 - 托管标识和 Foundry RBAC 提供对 Azure 资源的无密码访问。
 
 ![解决方案 A - Foundry 托管 Agent 体系结构](../pic/solution-A-foundry-host-agent.png)
@@ -296,6 +308,7 @@ https://github.com/user-attachments/assets/5cf37256-1fc1-43e4-bf64-5d1108b893a0
 | `agent-src/requirements.txt` | 托管 Agent 的 Python 依赖项（同时包括 `agent-framework-foundry` 和 `agent-framework-openai`） |
 | `agent-src/Dockerfile` | 托管 Agent 运行时的容器生成文件 |
 | `ai-gateway-inbound-policy.xml` | 粘贴到自动创建的 AI-Gateway API 中的 `validate-jwt` 片段（将其限制为 Foundry 项目托管标识——请参阅上面的可选部分） |
+| `foundry-on-aks/` | 方案 2 在用户管理的 AKS 上运行 Foundry 托管 Agent 的指南与 IaC/脚本（[README_CN](./foundry-on-aks/README_CN.md)） |
 ---
 ## 后续步骤
 

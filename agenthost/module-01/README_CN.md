@@ -209,8 +209,10 @@ Next:
 > 11. **APIM 后端** `foundry-backend`，指向 Foundry 项目终结点，并验证后端 TLS 证书和主机名。
 > 12. 路径为 `/foundry` 的 **APIM API** `workshop-ai-gateway`，禁用订阅密钥，并包含两个操作：`responses` (`POST /openai/v1/responses`) 和 `get-response` (`GET /responses/{response-id}`)。
 > 13. **APIM API 策略**：使用 `validate-jwt` 验证调用方的 Entra ID 令牌、选择 `foundry-backend`，并通过 `authentication-managed-identity` 使用 `https://ai.azure.com` 资源，以 APIM 的系统分配托管标识向 Foundry 进行身份验证。
-> 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`，关联 `sboxvnet-<SN>-aks-nsg` 且默认放通 TCP 80 端口入站）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
+> 14. **共享 VNet** `sboxvnet-<SN>`（`10.40.0.0/16`）位于研讨会资源组，包含 `aks-subnet`（`10.40.16.0/20`，关联 `sboxvnet-<SN>-aks-nsg` 且默认放通 TCP 80 端口入站）、`foundry-aks-subnet`（`10.40.4.0/22`）、`aca-subnet`（`10.40.32.0/23`，已委派给 **`Microsoft.App/environments`**）和 `private-link-subnet`（`10.40.1.0/24`）。
 > 15. **Blob Private Endpoint** 位于 `private-link-subnet`，并配置 `privatelink.blob.core.windows.net` Private DNS 区域、VNet 链接及 DNS 区域组。这**不会**改变 Storage 帐户的公共网络访问策略。Blob/容器的私有访问权限与公共网络访问是不同设置。
+
+对于已有部署，使用 Foundry on AKS 前需要添加新子网。参见 [Foundry on AKS 先决条件](../module-02/foundry-on-aks/README_CN.md#先决条件)，添加前应检查地址范围是否冲突。
 
 <!--
 ### 共享网络与 Blob Private Link
@@ -301,6 +303,7 @@ curl -s -X POST \
 
 ---
 
+<!--
 ## 步骤 4 — 将 APIM 作为原生 AI 网关添加到 Foundry 项目
 
 在 module-02 中，智能体作为 Foundry 托管智能体运行。它们可通过以下任一路由模式访问 Foundry 项目终结点：
@@ -339,6 +342,7 @@ curl -s -X POST \
 ![module-01-AIGW-added-APIM-API-added](../pic/module-01-AIGW-added-APIM-API-added.png)
 
 ---
+-->
 ## 本模块中的文件
 
 | 文件 | 说明 |

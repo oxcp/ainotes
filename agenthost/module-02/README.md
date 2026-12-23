@@ -6,19 +6,28 @@
 
 ## Overview
 
-The Foundry infrastructure — the `foundry-agenthost-<deploymentSN>` account, the `maf-agent-prj` project, the `gpt-5.4-mini` deployment, Defender for AI, the RAI policies, and the APIM AI gateway — is provisioned by **module-01**. This module deploys the hosted agent itself with `azd`, based on the official Microsoft Foundry hosted-agent sample:
+This module (Solution A) offers **two deployment options** for running Microsoft Foundry Hosted Agents:
+
+| Option | Runtime Infrastructure | Management & Governance | Guide |
+| --- | --- | --- | --- |
+| **Option 1: Foundry Hosted Agent** | Runs in **Foundry-managed infrastructure** (managed sandbox compute, scaling, and lifecycle). | Managed by Microsoft Foundry. | [Jump to Foundry Hosted Agent steps](#foundry-hosted-agent) |
+| **Option 2: Foundry Hosted Agent on AKS (BYO-AKS)** | Runs the agent in **customer-managed AKS infrastructure** (dedicated Kata micro-VM sandbox pool). | Agent management (versions, endpoints, identity, and lifecycle) is **still performed by Microsoft Foundry**. | [Foundry Hosted Agent on AKS guide](./foundry-on-aks/README.md) |
+
+For **Option 1**, the Foundry infrastructure — the `foundry-agenthost-<deploymentSN>` account, the `maf-agent-prj` project, the `gpt-5.4-mini` deployment, Defender for AI, the RAI policies, and the APIM AI gateway — is provisioned by **module-01**. This guide deploys the hosted agent itself with `azd`, based on the official Microsoft Foundry hosted-agent sample:
 
 https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/hosted-agents/agent-framework/responses/01-basic
 
 ## Learning Objectives
 
-- Use `azd` to initialize, run locally, deploy, and invoke the hosted agent
-- Use the `maf-agent-prj` project and `gpt-5.4-mini` deployment created in module-01
+- Understand the two hosting options under Solution A: Foundry-managed runtime vs. customer-managed AKS (`foundry-on-aks`)
 - Support **two model-routing modes** and switch between them with a single environment variable (`MODEL_ROUTING`):
   - `direct` — the agent calls the Foundry project endpoint directly
   - `gateway` — the agent calls the model through the module-01 APIM AI gateway
 
-## Prerequisites
+<a id="foundry-hosted-agent"></a>
+## Option 1 — Foundry Hosted Agent (Foundry-Managed Infrastructure)
+
+### Prerequisites
 
 - Module 1 already deployed (Foundry account `foundry-agenthost-<deploymentSN>`, project `maf-agent-prj`, model `gpt-5.4-mini`)
 - The module-01 resource group still contains the `deploymentSN` tag
@@ -114,14 +123,16 @@ The supported values are `"gateway"` and `"direct"`. Keep `"gateway"` for the de
 
 > [!TIP]
 > `direct` and `gateway` represent two different request paths to the LLM:
-> - `direct`: Agent → Foundry project endpoint → APIM Foundry native AI gateway → LLM deployment
+> - `direct`: Agent → Foundry project endpoint → LLM deployment
 > - `gateway`: Agent → APIM standalone AI gateway (`/foundry`) → Foundry project endpoint → LLM deployment
+>
+> In `gateway` mode, the client uses a bearer-token provider so Entra tokens can refresh during long-running sessions.
 >
 > Comparison for the two paths:
 >| Aspect | `direct` | `gateway` (default) |
 >|---|---|---|
->| Client talks to | `FoundryChatClient` → project endpoint | `OpenAIChatClient` → `<gateway>/responses` |
->| Auth to model | Agent identity holds **Azure AI User** on the Foundry account (module-01 RBAC). It automatically gets the trust in the Foundry project | The **end-caller** Entra token sent in HTTP header such as `Authorization: ******`. **APIM** validates the call via `validate-jwt` policy, and then the APIM re-authenticates to Foundry with its own managed identity which holds Foundry RBAC |
+>| Client talks to | `FoundryChatClient` → project endpoint | `OpenAIChatClient` → `<gateway>/openai/v1/responses` |
+>| Auth to model | Hosted Agent uses its agent identity for the project endpoint. The project identity needs **Foundry User** on the account; project creation may grant it automatically. | The Agent sends an Entra token to **APIM**, which validates it and re-authenticates to Foundry using its own system-assigned managed identity with Foundry RBAC. |
 >| Pros | Fewer hops → lower latency; nothing extra to stand up; simplest RBAC; default policies | Central governance: authentication, rate-limiting, quotas, logging, caching, key rotation; hides the Foundry endpoint; one front door for many callers |
 >| Cons | No central throttling/observability; every caller needs direct Foundry RBAC; endpoint exposed to each client | Extra hop → added latency + APIM cost; requires the token authentication; more moving parts to operate |
 >| Best for | Simple, low-scale agents | Enterprise gateways, many consumers, policy enforcement |
@@ -273,8 +284,9 @@ The previous agent version remains available, allowing you to switch between ver
 ---
 ## Architecture
 
-- The agent runs as a Microsoft Foundry Hosted Agent and uses the project and model deployment created in Module 01.
-- `MODEL_ROUTING` selects either direct access through the Foundry project endpoint or centralized access through the APIM AI gateway.
+- **Option 1 (Foundry Hosted Agent)** runs in Foundry-managed infrastructure and uses the project and model deployment created in Module 01.
+- **Option 2 ([Foundry Hosted Agent on AKS](./foundry-on-aks/README.md))** runs the agent in customer-managed AKS while Foundry continues to manage the agent's lifecycle, identity, and endpoints; it uses `gateway` mode via APIM (`/foundry-aks`), and switching to `direct` mode requires granting each agent's Principal ID the **Foundry User** (formerly **Azure AI User**) RBAC role.
+- `MODEL_ROUTING` selects either `gateway` (centralized access through the APIM AI gateway) or `direct` (calling the Foundry project endpoint directly).
 - Managed identity and Foundry RBAC provide passwordless access to Azure resources.
 
 ![Solution A - Foundry Hosted Agent architecture](../pic/solution-A-foundry-host-agent.png)
@@ -296,6 +308,7 @@ https://github.com/user-attachments/assets/5cf37256-1fc1-43e4-bf64-5d1108b893a0
 | `agent-src/requirements.txt` | Python dependencies for the hosted agent (both `agent-framework-foundry` and `agent-framework-openai`) |
 | `agent-src/Dockerfile` | Container build for the hosted agent runtime |
 | `ai-gateway-inbound-policy.xml` | `validate-jwt` fragment to paste into the auto-created AI-Gateway API (locks it to the Foundry project managed identity — see the optional section above) |
+| `foundry-on-aks/` | Option 2 walkthrough and IaC/scripts to run Foundry Hosted Agent on customer-managed AKS ([README](./foundry-on-aks/README.md)) |
 ---
 ## Next Step
 

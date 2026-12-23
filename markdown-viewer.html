@@ -155,7 +155,9 @@
                     ['Toolbox VM Setup', 'agenthost/az-toolbox-vm/README.md', 'monitor', '工具箱 VM 部署'],
                     ['Module 0: Introduction', 'agenthost/module-00/README.md', 'presentation', '模块 0：简介'],
                     ['Module 1: Infrastructure', 'agenthost/module-01/README.md', 'blocks', '模块 1：基础设施'],
-                    ['Module 2: Foundry Hosted Agent', 'agenthost/module-02/README.md', 'bot', '模块 2：Foundry 托管智能体'],
+                    ['Module 2: Foundry Hosted Agent', 'agenthost/module-02/README.md', 'bot', '模块 2：Foundry 托管智能体', [
+                        ['Hosted on AKS', 'agenthost/module-02/foundry-on-aks/README.md', 'server', '托管于 AKS']
+                    ]],
                     ['Module 3: AKS Sandbox', 'agenthost/module-03/README.md', 'container', '模块 3：AKS 沙箱'],
                     ['Module 4: ACA Sandbox', 'agenthost/module-04/README.md', 'box', '模块 4：ACA 沙箱'],
                     ['Module 5: Summary and Resource Cleanup', 'agenthost/module-05/README.md', 'circle-check-big', '模块 5：总结与资源释放'],
@@ -400,11 +402,24 @@
             const isChinese = language === 'zh-CN';
             sidebar.querySelector('.sidebar-title').textContent = isChinese ? section.titleZh : section.title;
             if (section.root === 'agenthost/') createLanguageSwitch(sidebar, language);
-            const localLinks = section.links.map(([label, path, icon, labelZh]) => {
+            const localLinks = [];
+            section.links.forEach(([label, path, icon, labelZh, children]) => {
                 const localizedPath = section.root === 'agenthost/' ? getAgenthostPath(path, language) : path;
-                return createSidebarLink(isChinese && labelZh ? labelZh : label, localizedPath, icon);
+                const link = createSidebarLink(isChinese && labelZh ? labelZh : label, localizedPath, icon);
+                links.append(link);
+                localLinks.push(link);
+                if (children?.length) {
+                    const sublinks = document.createElement('div');
+                    sublinks.className = 'sidebar-group-links';
+                    children.forEach(([childLabel, childPath, childIcon, childLabelZh]) => {
+                        const childLocalizedPath = section.root === 'agenthost/' ? getAgenthostPath(childPath, language) : childPath;
+                        const childLink = createSidebarLink(isChinese && childLabelZh ? childLabelZh : childLabel, childLocalizedPath, childIcon);
+                        sublinks.append(childLink);
+                        localLinks.push(childLink);
+                    });
+                    links.append(sublinks);
+                }
             });
-            localLinks.forEach((link) => links.append(link));
             if (file.toLowerCase().startsWith(module06Navigation.root)) {
                 const divider = document.createElement('hr');
                 divider.className = 'sidebar-divider';

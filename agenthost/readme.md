@@ -23,7 +23,7 @@ This workshop takes you on a practical Azure agent-hosting journey:
 
 - **Target Scenarios**: ToB enterprise and ToC consumer scenarios, each with different priorities for isolation, scale, authentication, and cost.
 - **Solutions (see [Solution Design](./module-00/README.md) for details)**:
-  - **Solution A**: Azure AI Foundry Hosted Agent (ToB managed) — fastest on-ramp, native state and authentication, strong governance and security.
+  - **Solution A**: Microsoft Foundry Hosted Agent (ToB managed) — fastest on-ramp, native state and authentication, strong governance and security; supports both **Foundry-managed infrastructure** and an optional **Foundry Hosted Agent on AKS (BYO-AKS)** deployment where Foundry still manages the agent.
   - **Solution B**: AKS + agent-sandbox sandboxes (ToB / ToC) — high customization: meet enterprise-specific technical requirements for ToB, or tune cost and performance for ToC.
   - **Solution C**: ACA Sandboxes (ToC / ToB) — service-managed sandbox isolation, suspend/resume, and snapshots to preserve runtime state.
     <!-- - **Optional learning track**: ACA Dynamic Sessions — Hyper-V isolated session pools for low-latency ephemeral execution. -->
@@ -208,7 +208,7 @@ This downloads the content required for the `agenthost` workshop.
 |---|---|---|---|
 | [module-00](./module-00/README.md) | Solution Design | 10 min | Understand the target scenarios, agent state pattern, and the three hosting solutions. |
 | [module-01](./module-01/README.md) | Core Infrastructure Setup | 30 min | Deploy the shared Azure infrastructure used by all hosting solutions. |
-| [module-02](./module-02/README.md) | Solution A: Foundry Hosted Agent | 30 min | Deploy a managed Foundry hosted agent with native state, authentication, governance, and AI Gateway integration. |
+| [module-02](./module-02/README.md) | Solution A: Foundry Hosted Agent | 30 min | Deploy a Foundry hosted agent with two hosting options: [Foundry-managed](./module-02/README.md#foundry-hosted-agent) or [on customer-managed AKS](./module-02/foundry-on-aks/README.md), with native state, authentication, governance, and APIM AI Gateway integration. |
 | [module-03](./module-03/README.md) | Solution B: AKS + agent-sandbox | 30 min | Deploy a customizable agent runtime on AKS with sandbox isolation, persistent state, and workload identity. |
 | [module-04](./module-04/README.md) | Solution C: ACA Sandboxes | 30 min | Deploy an agent in ACA Sandboxes with micro-VM isolation and suspend/resume.<!-- , and explore Dynamic Sessions as an optional track. --> |
 | [module-05](./module-05/README.md) | Summary and Resource Cleanup | 5 min | Compare the solutions, review selection guidance, cost optimization, and production-hardening recommendations, and release workshop resources when not continuing with Module-06 or after completing it. |
@@ -261,16 +261,30 @@ agenthost/
 │   ├── deploy-storage-private-link.sh ← Repair/reapply Blob Private Link on the existing shared VNet; no AKS dependency
 │   └── storage-private-link.bicep ← Default Blob Private Endpoint and Private DNS wiring
 ├── module-02/
-│   ├── README.md                ← Foundry hosted-agent azd deployment steps
-│   ├── README_CN.md             ← Chinese hosted-agent deployment guide
+│   ├── README.md                ← Solution A overview (Foundry-managed & BYO-AKS) and Option 1 deployment steps
+│   ├── README_CN.md             ← Chinese Solution A overview and Option 1 deployment guide
 │   ├── azure.yaml               ← Hosted-agent manifest used by azd init (references agent-src)
-│   ├── ai-gateway-inbound-policy.xml ← APIM inbound policy for the AI gateway (gateway mode)
-│   └── agent-src/               ← Agent Framework app source
-│       ├── main.py              ← Hosted-agent application entry point
-│       ├── requirements.txt     ← Python dependencies
-│       ├── Dockerfile           ← Agent container image
-│       ├── .azdignore           ← azd packaging exclusions
-│       └── .dockerignore        ← Container build exclusions
+│   ├── ai-gateway-inbound-policy.xml ← Optional APIM inbound policy fragment
+│   ├── agent-src/               ← Agent Framework app source (shared by both Option 1 and Option 2)
+│   │   ├── main.py              ← Hosted-agent application entry point
+│   │   ├── requirements.txt     ← Python dependencies
+│   │   ├── Dockerfile           ← Agent container image
+│   │   ├── .azdignore           ← azd packaging exclusions
+│   │   └── .dockerignore        ← Container build exclusions
+│   └── foundry-on-aks/          ← Option 2: Foundry Hosted Agent on customer-managed AKS (BYO-AKS)
+│       ├── README.md            ← BYO-AKS provisioning, verification, and cleanup guide
+│       ├── README_CN.md         ← Chinese BYO-AKS guide
+│       ├── setup.sh             ← End-to-end BYO-AKS provisioning reusing module-01 shared VNet/UAMI/ACR/APIM
+│       ├── setup.ps1            ← PowerShell wrapper invoking setup.sh in WSL
+│       ├── provision_aks.sh     ← AKS cluster and Kata sandbox node pool provisioning helper
+│       ├── cleanup.sh           ← Safe cleanup (delete + purge Foundry account, AKS, UAMIs, snapshot storage)
+│       ├── azure.yaml           ← azd manifest binding to the BYO-AKS Foundry project and /foundry-aks APIM route
+│       ├── resources.bicep      ← Reuses module-01 VNet/foundry-aks-subnet/UAMI/ACR/DNS; creates snapshot storage & UAMIs
+│       ├── hosting-permissions.bicep ← RBAC for AKS hosting, snapshot federation, and ACR pull
+│       ├── foundry.bicep        ← Foundry account with ManagedCluster (AKS) hosting configuration
+│       ├── foundry-project.bicep ← Foundry project, gpt-5.4-mini deployment, and ACR connection
+│       ├── apim-gateway.bicep   ← Adds dedicated /foundry-aks API, backend, policy, and RBAC on shared APIM
+│       └── tests/               ← Mocked workflow, gateway template, client, and cleanup tests
 ├── module-03/
 │   ├── README.md                ← AKS + agent-sandbox preparation, deployment, verification, and architecture notes
 │   ├── README_CN.md             ← Chinese AKS sandbox guide

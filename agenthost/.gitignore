@@ -14,6 +14,9 @@ pic-notused/
 !/tests/
 /tests/*
 !/tests/test_module01_private_link.py
+!/tests/test_module02_foundry_aks.ps1
+!/tests/test_module02_foundry_aks.sh
 !/tests/test_module06_prepare.py
 !/tests/check-prerequisites.test.sh
 !/az-toolbox-vm/scripts/toolbox-template.test.cjs
+module-02-foundry-on-aks/

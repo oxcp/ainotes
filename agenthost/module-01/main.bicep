@@ -105,6 +105,7 @@ output resourceGroupName string = rg.name
 output storageAccountName string = coreResources.outputs.storageAccountName
 output vnetId string = coreResources.outputs.vnetId
 output aksSubnetId string = coreResources.outputs.aksSubnetId
+output foundryAksSubnetId string = coreResources.outputs.foundryAksSubnetId
 output acaSubnetId string = coreResources.outputs.acaSubnetId
 output blobPrivateEndpointId string = coreResources.outputs.blobPrivateEndpointId
 output blobPrivateDnsZoneId string = coreResources.outputs.blobPrivateDnsZoneId

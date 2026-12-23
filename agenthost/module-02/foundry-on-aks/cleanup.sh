@@ -1,0 +1,484 @@
+#!/usr/bin/env bash
+# cleanup.sh — Clean up Azure resources created by module-02/foundry-on-aks
+#
+# Deletes ONLY the resources dedicated to Foundry hosted agents on AKS:
+#   1. Foundry account (delete -> verify -> list-deleted -> purge)
+#   2. Dedicated APIM API (foundry-aks-ai-gateway) and backend (foundry-aks-backend)
+#   3. AKS cluster (and its AKS-managed node resource group)
+#   4. Hosting UAMI and snapshot workload UAMI
+#   5. Snapshot storage Private Endpoint and dedicated snapshot Storage Account
+#
+# Shared module-01 resources are NEVER deleted:
+#   - Resource group (rg-agenthost-workshop)
+#   - Shared VNet (sboxvnet-<SN>), subnets, and Private DNS Zone
+#   - Module-01 UAMI (id-agenthost-<SN>), ACR, APIM service (/foundry API)
+#   - Module-01 Storage Account (stcagenthost<SN>) and its Private Endpoint
+#
+# Usage:
+#   bash ./cleanup.sh                  # Preview resolved resources (no deletions)
+#   bash ./cleanup.sh --apply          # Delete and purge module-02/foundry-on-aks resources
+
+set -euo pipefail
+
+# Preserve ARM IDs when Git Bash invokes native Windows Azure CLI.
+export MSYS_NO_PATHCONV=1
+
+# ── Configuration (CLI args > env vars > auto-discovery / defaults) ───────────
+SUB="${AZURE_SUBSCRIPTION_ID:-${SUB:-}}"
+RG="${AZURE_RESOURCE_GROUP:-${RG:-rg-agenthost-workshop}}"
+LOCATION="${AZURE_LOCATION:-${LOCATION:-}}"
+AKS="${AKS:-}"
+ACCOUNT="${ACCOUNT:-}"
+NODE_RG="${NODE_RG:-}"
+HOSTING_IDENTITY="${HOSTING_IDENTITY:-}"
+WORKLOAD_IDENTITY="${WORKLOAD_IDENTITY:-}"
+STORAGE_ACCOUNT="${STORAGE_ACCOUNT:-}"
+APIM_NAME="${APIM_NAME:-}"
+APPLY="${APPLY:-false}"
+
+APIM_API_NAME="foundry-aks-ai-gateway"
+APIM_BACKEND_NAME="foundry-aks-backend"
+
+fail() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'USAGE'
+Usage: bash cleanup.sh [options]
+
+Options:
+  --subscription-id ID       Azure subscription ID (AZURE_SUBSCRIPTION_ID / SUB)
+  --resource-group NAME      Resource group name (default: rg-agenthost-workshop)
+  --location REGION          Azure region for Foundry purge (auto-detected if omitted)
+  --aks-name NAME            AKS cluster name (auto-detected if omitted)
+  --account-name NAME        Foundry account name (auto-detected if omitted)
+  --hosting-identity NAME    Hosting management UAMI name (auto-detected if omitted)
+  --workload-identity NAME   Snapshot workload UAMI name (auto-detected if omitted)
+  --storage-account NAME     Dedicated snapshot storage account name (auto-detected if omitted)
+  --apim-name NAME           Shared APIM service name (auto-detected from deploymentSN tag)
+  --apply                    Execute deletions and permanent Foundry account purge
+  --no-apply                 Preview only without deleting anything (default)
+  -h, --help                 Show this help message
+
+Priority: command-line argument > environment variable > auto-discovery from deployment/RG.
+USAGE
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+    --apply)
+      APPLY=true
+      shift
+      ;;
+    --no-apply)
+      APPLY=false
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --subscription-id|--resource-group|--location|--aks-name|--account-name|--hosting-identity|--workload-identity|--storage-account|--apim-name)
+      if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
+        fail "Missing value for $1."
+      fi
+      case "$1" in
+        --subscription-id)   SUB="$2" ;;
+        --resource-group)    RG="$2" ;;
+        --location)          LOCATION="$2" ;;
+        --aks-name)          AKS="$2" ;;
+        --account-name)      ACCOUNT="$2" ;;
+        --hosting-identity)  HOSTING_IDENTITY="$2" ;;
+        --workload-identity) WORKLOAD_IDENTITY="$2" ;;
+        --storage-account)   STORAGE_ACCOUNT="$2" ;;
+        --apim-name)         APIM_NAME="$2" ;;
+      esac
+      shift 2
+      ;;
+    *)
+      fail "Unknown option: $1. Use --help."
+      ;;
+  esac
+done
+
+APPLY="${APPLY,,}"
+if [[ "$APPLY" != "true" && "$APPLY" != "false" ]]; then
+  fail "APPLY must be true or false."
+fi
+
+for tool in az jq; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    fail "Required tool not found: $tool."
+  fi
+done
+
+# ── Resolve subscription and resource group context ───────────────────────────
+if [[ -z "${SUB//[[:space:]]/}" ]]; then
+  SUB="$(az account show --query id --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+if [[ -z "${SUB//[[:space:]]/}" ]]; then
+  fail "Specify --subscription-id or sign in with 'az login'."
+fi
+
+az account set --subscription "$SUB"
+
+group_json="$(az group show \
+  --subscription "$SUB" \
+  --name "$RG" \
+  --output json 2>/dev/null || true)"
+if [[ -z "$group_json" ]]; then
+  fail "Resource group '$RG' was not found in subscription '$SUB'."
+fi
+
+rg_location="$(jq -r '.location // empty' <<< "$group_json")"
+deployment_sn="$(jq -r '.tags.deploymentSN // empty' <<< "$group_json")"
+
+if [[ -z "$APIM_NAME" && -n "$deployment_sn" ]]; then
+  APIM_NAME="apim-agenthost-${deployment_sn}"
+fi
+
+# ── Discover module-02/foundry-on-aks resources from Bicep deployment ─────────
+resources_deploy="$(az deployment group show \
+  --subscription "$SUB" \
+  --resource-group "$RG" \
+  --name foundry-aks-resources \
+  --output json 2>/dev/null || true)"
+
+deployment_output() {
+  local key="$1"
+  if [[ -n "$resources_deploy" ]]; then
+    jq -r --arg key "$key" '.properties.outputs[$key].value // empty' <<< "$resources_deploy"
+  fi
+}
+
+if [[ -z "$AKS" ]]; then
+  AKS="$(deployment_output aksName)"
+fi
+
+if [[ -z "$HOSTING_IDENTITY" ]]; then
+  hosting_id="$(deployment_output hostingIdentityId)"
+  HOSTING_IDENTITY="${hosting_id##*/}"
+fi
+
+if [[ -z "$WORKLOAD_IDENTITY" ]]; then
+  workload_id="$(deployment_output workloadIdentityId)"
+  WORKLOAD_IDENTITY="${workload_id##*/}"
+fi
+
+if [[ -z "$STORAGE_ACCOUNT" ]]; then
+  storage_id="$(deployment_output storageAccountId)"
+  STORAGE_ACCOUNT="${storage_id##*/}"
+fi
+
+# Fallback discovery by module-specific naming prefixes if deployment history was removed.
+if [[ -z "$STORAGE_ACCOUNT" ]]; then
+  STORAGE_ACCOUNT="$(az storage account list \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --query "[?starts_with(name, 'stfaks')].name | [0]" \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$AKS" ]]; then
+  AKS="$(az aks list \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --query "[?starts_with(name, 'aks-foundry-aks-')].name | [0]" \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$HOSTING_IDENTITY" ]]; then
+  HOSTING_IDENTITY="$(az identity list \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --query "[?starts_with(name, 'id-foundry-aks-hosting-')].name | [0]" \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$WORKLOAD_IDENTITY" ]]; then
+  WORKLOAD_IDENTITY="$(az identity list \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --query "[?starts_with(name, 'id-foundry-aks-snapshots-')].name | [0]" \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$ACCOUNT" && -n "$STORAGE_ACCOUNT" ]]; then
+  ACCOUNT="cog-${STORAGE_ACCOUNT}"
+fi
+
+if [[ -z "$ACCOUNT" ]]; then
+  ACCOUNT="$(az cognitiveservices account list \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --query "[?starts_with(name, 'cog-stfaks')].name | [0]" \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+PRIVATE_ENDPOINT=""
+if [[ -n "$STORAGE_ACCOUNT" ]]; then
+  PRIVATE_ENDPOINT="pe-${STORAGE_ACCOUNT}-blob"
+fi
+
+if [[ -n "$AKS" && -z "$NODE_RG" ]]; then
+  NODE_RG="$(az aks show \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --name "$AKS" \
+    --query nodeResourceGroup \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$LOCATION" && -n "$ACCOUNT" ]]; then
+  LOCATION="$(az cognitiveservices account show \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --name "$ACCOUNT" \
+    --query location \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$LOCATION" && -n "$AKS" ]]; then
+  LOCATION="$(az aks show \
+    --subscription "$SUB" \
+    --resource-group "$RG" \
+    --name "$AKS" \
+    --query location \
+    --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+
+if [[ -z "$LOCATION" ]]; then
+  LOCATION="${rg_location:-westus3}"
+fi
+
+# ── Safety guards: never touch module-01 shared resources ─────────────────────
+if [[ -n "$ACCOUNT" && "$ACCOUNT" == foundry-agenthost* ]]; then
+  fail "Refusing to delete module-01 Foundry account '$ACCOUNT'."
+fi
+
+if [[ -n "$AKS" && "$AKS" == aks-agenthost* ]]; then
+  fail "Refusing to delete module-03 AKS cluster '$AKS'."
+fi
+
+if [[ -n "$STORAGE_ACCOUNT" ]]; then
+  if [[ "$STORAGE_ACCOUNT" == stcagenthost* || ! "$STORAGE_ACCOUNT" =~ ^stfaks[a-z0-9]+$ ]]; then
+    fail "Refusing to delete storage account '$STORAGE_ACCOUNT'; only dedicated 'stfaks*' snapshot accounts may be deleted."
+  fi
+fi
+
+if [[ -n "$HOSTING_IDENTITY" ]]; then
+  if [[ "$HOSTING_IDENTITY" == id-agenthost* || ! "$HOSTING_IDENTITY" =~ ^id-foundry-aks-hosting-[a-z0-9]+$ ]]; then
+    fail "Refusing to delete identity '$HOSTING_IDENTITY'; expected 'id-foundry-aks-hosting-*'."
+  fi
+fi
+
+if [[ -n "$WORKLOAD_IDENTITY" ]]; then
+  if [[ "$WORKLOAD_IDENTITY" == id-agenthost* || ! "$WORKLOAD_IDENTITY" =~ ^id-foundry-aks-snapshots-[a-z0-9]+$ ]]; then
+    fail "Refusing to delete identity '$WORKLOAD_IDENTITY'; expected 'id-foundry-aks-snapshots-*'."
+  fi
+fi
+
+# ── Print cleanup plan ────────────────────────────────────────────────────────
+cat <<PLAN
+=== Module 02 (Foundry on AKS) Cleanup Plan ===
+Subscription      : $SUB
+Resource Group    : $RG (preserved)
+Location          : $LOCATION
+Foundry Account   : ${ACCOUNT:-<none>} (delete + permanent purge)
+APIM Entries      : ${APIM_NAME:-<none>} -> API '$APIM_API_NAME', backend '$APIM_BACKEND_NAME' (APIM service preserved)
+AKS Cluster       : ${AKS:-<none>}
+AKS Node RG       : ${NODE_RG:-<auto-managed by AKS>}
+Hosting UAMI      : ${HOSTING_IDENTITY:-<none>}
+Workload UAMI     : ${WORKLOAD_IDENTITY:-<none>}
+Private Endpoint  : ${PRIVATE_ENDPOINT:-<none>} (module-01 DNS zone preserved)
+Snapshot Storage  : ${STORAGE_ACCOUNT:-<none>} (module-01 stcagenthost* preserved)
+PLAN
+
+if [[ "$APPLY" == "false" ]]; then
+  echo ""
+  echo "Preview only. Re-run with --apply to delete and permanently purge the listed resources."
+  exit 0
+fi
+
+# ── Step 1: Delete Foundry account and verify ─────────────────────────────────
+echo ""
+echo "==> [1/6] Deleting Foundry account"
+if [[ -n "$ACCOUNT" ]]; then
+  if az cognitiveservices account show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$ACCOUNT" \
+      --output none 2>/dev/null; then
+    az cognitiveservices account delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$ACCOUNT"
+  else
+    echo "    Foundry account '$ACCOUNT' is not active in '$RG' (already deleted or never created)."
+  fi
+
+  echo "    Verifying Foundry account deletion..."
+  if az cognitiveservices account show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$ACCOUNT" \
+      --output none 2>/dev/null; then
+    fail "Foundry account '$ACCOUNT' still exists after delete."
+  else
+    echo "    Verified: Foundry account '$ACCOUNT' is no longer present."
+  fi
+else
+  echo "    No Foundry-on-AKS account resolved; skipping."
+fi
+
+# ── Step 2: List soft-deleted accounts and purge ──────────────────────────────
+echo ""
+echo "==> [2/6] Checking soft-deleted Foundry accounts and purging"
+az cognitiveservices account list-deleted \
+  --subscription "$SUB" \
+  --output table
+
+if [[ -n "$ACCOUNT" ]]; then
+  deleted_json="$(az cognitiveservices account list-deleted \
+    --subscription "$SUB" \
+    --output json)"
+  deleted_location="$(jq -r --arg name "$ACCOUNT" '
+    .[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) | .location // empty
+  ' <<< "$deleted_json" | head -n 1)"
+
+  if [[ -n "$deleted_location" ]]; then
+    echo "    Purging soft-deleted Foundry account '$ACCOUNT' in '$deleted_location'..."
+    az cognitiveservices account purge \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --location "$deleted_location" \
+      --name "$ACCOUNT"
+  else
+    echo "    No soft-deleted record found for '$ACCOUNT'; skipping purge."
+  fi
+fi
+
+# ── Step 3: Remove dedicated APIM API and backend (keep APIM service) ─────────
+echo ""
+echo "==> [3/6] Removing dedicated APIM API and backend"
+if [[ -n "$APIM_NAME" ]]; then
+  if az apim api show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --service-name "$APIM_NAME" \
+      --api-id "$APIM_API_NAME" \
+      --output none 2>/dev/null; then
+    az apim api delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --service-name "$APIM_NAME" \
+      --api-id "$APIM_API_NAME" \
+      --yes
+  else
+    echo "    APIM API '$APIM_API_NAME' not found; skipping."
+  fi
+
+  if az apim backend show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --service-name "$APIM_NAME" \
+      --backend-id "$APIM_BACKEND_NAME" \
+      --output none 2>/dev/null; then
+    az apim backend delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --service-name "$APIM_NAME" \
+      --backend-id "$APIM_BACKEND_NAME" \
+      --yes
+  else
+    echo "    APIM backend '$APIM_BACKEND_NAME' not found; skipping."
+  fi
+else
+  echo "    Shared APIM name not resolved; skipping APIM API/backend cleanup."
+fi
+
+# ── Step 4: Delete AKS cluster ────────────────────────────────────────────────
+echo ""
+echo "==> [4/6] Deleting AKS cluster"
+if [[ -n "$AKS" ]]; then
+  if az aks show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$AKS" \
+      --output none 2>/dev/null; then
+    az aks delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$AKS" \
+      --yes
+    if [[ -n "$NODE_RG" ]]; then
+      echo "    AKS cluster deleted; Azure automatically removes node resource group '$NODE_RG'."
+    fi
+  else
+    echo "    AKS cluster '$AKS' not found; skipping."
+  fi
+else
+  echo "    No Foundry-on-AKS cluster resolved; skipping."
+fi
+
+# ── Step 5: Delete the two Foundry-on-AKS UAMIs ──────────────────────────────
+echo ""
+echo "==> [5/6] Deleting Foundry-on-AKS user-assigned managed identities"
+for identity_name in "$HOSTING_IDENTITY" "$WORKLOAD_IDENTITY"; do
+  if [[ -z "$identity_name" ]]; then
+    continue
+  fi
+  if az identity show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$identity_name" \
+      --output none 2>/dev/null; then
+    az identity delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$identity_name"
+  else
+    echo "    Identity '$identity_name' not found; skipping."
+  fi
+done
+
+# ── Step 6: Delete snapshot Private Endpoint and dedicated Storage Account ────
+echo ""
+echo "==> [6/6] Deleting dedicated snapshot Private Endpoint and Storage Account"
+if [[ -n "$PRIVATE_ENDPOINT" ]]; then
+  if az network private-endpoint show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$PRIVATE_ENDPOINT" \
+      --output none 2>/dev/null; then
+    az network private-endpoint delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$PRIVATE_ENDPOINT"
+  else
+    echo "    Private endpoint '$PRIVATE_ENDPOINT' not found; skipping."
+  fi
+fi
+
+if [[ -n "$STORAGE_ACCOUNT" ]]; then
+  if az storage account show \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$STORAGE_ACCOUNT" \
+      --output none 2>/dev/null; then
+    az storage account delete \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --name "$STORAGE_ACCOUNT" \
+      --yes
+  else
+    echo "    Storage account '$STORAGE_ACCOUNT' not found; skipping."
+  fi
+else
+  echo "    No dedicated snapshot storage account resolved; skipping."
+fi
+
+echo ""
+echo "Cleanup completed. Shared module-01 resources in '$RG' were preserved."

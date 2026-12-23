@@ -1,0 +1,318 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Configuration: explicit arguments override environment variables and defaults.
+SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID:-}"
+RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-agenthost-workshop}"
+LOCATION="${AZURE_LOCATION:-westus3}"
+KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.36.3}"
+SYSTEM_NODE_VM_SIZE="${SYSTEM_NODE_VM_SIZE:-Standard_D4ds_v5}"
+SANDBOX_NODE_VM_SIZE="${SANDBOX_NODE_VM_SIZE:-Standard_D8as_v5}"
+ENVIRONMENT_NAME="${AZURE_ENV_NAME:-foundry-on-aks}"
+APPLY="${APPLY:-false}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+fail() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'USAGE'
+Usage: bash setup.sh [options]
+  --subscription-id ID       AZURE_SUBSCRIPTION_ID
+  --resource-group NAME      AZURE_RESOURCE_GROUP
+  --location REGION          AZURE_LOCATION
+  --kubernetes-version VER   KUBERNETES_VERSION
+  --system-node-vm-size SKU  SYSTEM_NODE_VM_SIZE
+  --sandbox-node-vm-size SKU SANDBOX_NODE_VM_SIZE
+  --environment-name NAME    AZURE_ENV_NAME
+  --apply                    Provision resources (APPLY=true)
+  --no-apply                 Preview only (overrides APPLY)
+  --help                     Show help
+Priority: command-line argument > environment variable > built-in default.
+APPLY accepts true or false (case-insensitive); defaults to false.
+USAGE
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        --apply)
+            APPLY=true
+            shift
+            ;;
+        --no-apply)
+            APPLY=false
+            shift
+            ;;
+        --help)
+            usage
+            exit 0
+            ;;
+        --subscription-id|--resource-group|--location|--kubernetes-version|--system-node-vm-size|--sandbox-node-vm-size|--environment-name)
+            (( $# >= 2 )) || fail "Missing value for $1."
+            [[ -n "$2" && "$2" != --* ]] || fail "Missing value for $1."
+            case "$1" in
+                --subscription-id) SUBSCRIPTION_ID="$2" ;;
+                --resource-group) RESOURCE_GROUP="$2" ;;
+                --location) LOCATION="$2" ;;
+                --kubernetes-version) KUBERNETES_VERSION="$2" ;;
+                --system-node-vm-size) SYSTEM_NODE_VM_SIZE="$2" ;;
+                --sandbox-node-vm-size) SANDBOX_NODE_VM_SIZE="$2" ;;
+                --environment-name) ENVIRONMENT_NAME="$2" ;;
+            esac
+            shift 2
+            ;;
+        *)
+            fail "Unknown option: $1. Use --help."
+            ;;
+    esac
+done
+
+[[ "$LOCATION" =~ ^[a-z0-9]+$ ]] || fail 'Location must be a lowercase Azure region code.'
+[[ "$KUBERNETES_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Kubernetes version must be major.minor.patch.'
+[[ "$ENVIRONMENT_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]] || fail 'Invalid azd environment name.'
+APPLY="${APPLY,,}"
+[[ "$APPLY" == true || "$APPLY" == false ]] || fail 'APPLY must be true or false.'
+
+cat <<PLAN
+Subscription: $SUBSCRIPTION_ID
+Resource group: $RESOURCE_GROUP
+Region: $LOCATION
+Kubernetes: $KUBERNETES_VERSION
+System pool: $SYSTEM_NODE_VM_SIZE (1 node)
+Sandbox pool: $SANDBOX_NODE_VM_SIZE (1 node, AzureLinux / KataVmIsolation)
+Environment: $ENVIRONMENT_NAME
+Reuse module-01 VNet, foundry-aks-subnet, cluster identity, ACR, DNS and APIM.
+Create AKS, dedicated snapshot storage and identities, a separate Foundry account,
+project and model, and a dedicated APIM API/backend for the agent.
+Foundry, APIM and ACR use public endpoints; snapshot storage is private-only.
+PLAN
+
+if [[ "$APPLY" == false ]]; then
+    echo 'Preview only. Use --apply --subscription-id <id> to provision billable resources.'
+    exit 0
+fi
+
+[[ -n "${SUBSCRIPTION_ID//[[:space:]]/}" ]] || fail 'Specify --subscription-id or set AZURE_SUBSCRIPTION_ID.'
+for tool in az azd jq; do
+    command -v "$tool" >/dev/null 2>&1 || fail "Required tool not found: $tool."
+done
+
+cd "$SCRIPT_DIR"
+
+# Reuse the module-01 resource group and its shared infrastructure.
+az account set --subscription "$SUBSCRIPTION_ID"
+group="$(az group show --name "$RESOURCE_GROUP" --output json)" \
+    || fail "Module-01 resource group $RESOURCE_GROUP was not found."
+deployment_sn="$(jq -er '.tags.deploymentSN | strings | select(test("^[a-z0-9]+$"))' <<< "$group")" \
+    || fail 'The module-01 resource group must have a valid deploymentSN tag.'
+vnet_name="sboxvnet-$deployment_sn"
+vnet_location="$(az network vnet show \
+    --resource-group "$RESOURCE_GROUP" \
+    --name "$vnet_name" \
+    --query location \
+    --output tsv)"
+[[ "$vnet_location" == "$LOCATION" ]] \
+    || fail "The shared VNet is in $vnet_location, not $LOCATION. Use the module-01 region."
+az network vnet subnet show \
+    --resource-group "$RESOURCE_GROUP" \
+    --vnet-name "$vnet_name" \
+    --name foundry-aks-subnet \
+    --output none \
+    || fail 'foundry-aks-subnet is missing. Follow the existing-deployment instructions in README.'
+
+for provider in \
+    Microsoft.ContainerService Microsoft.Network Microsoft.Storage \
+    Microsoft.ManagedIdentity Microsoft.ContainerRegistry \
+    Microsoft.CognitiveServices Microsoft.KubernetesConfiguration \
+    Microsoft.Insights Microsoft.OperationalInsights; do
+    az provider register --namespace "$provider" --wait
+done
+
+deployment="$(az deployment group create \
+    --resource-group "$RESOURCE_GROUP" \
+    --name foundry-aks-resources \
+    --template-file "$SCRIPT_DIR/resources.bicep" \
+    --parameters "location=$LOCATION" "deploymentSN=$deployment_sn" \
+    --output json)"
+
+output_value() {
+    jq -er --arg key "$1" '.properties.outputs[$key].value | strings | select(length > 0)' <<< "$deployment"
+}
+
+aks_name="$(output_value aksName)"
+aks_subnet_id="$(output_value aksSubnetId)"
+cluster_identity_id="$(output_value clusterIdentityId)"
+hosting_identity_id="$(output_value hostingIdentityId)"
+workload_identity_id="$(output_value workloadIdentityId)"
+storage_account_id="$(output_value storageAccountId)"
+acr_id="$(output_value acrId)"
+acr_endpoint="$(output_value acrEndpoint)"
+
+clusters="$(az aks list --resource-group "$RESOURCE_GROUP" --output json)"
+if jq -e --arg name "$aks_name" 'any(.[]; .name == $name)' <<< "$clusters" >/dev/null; then
+    existing_cluster="$(az aks show --resource-group "$RESOURCE_GROUP" --name "$aks_name" --output json)"
+    jq -e --arg identity "$cluster_identity_id" --arg subnet "$aks_subnet_id" '
+        any(.identity.userAssignedIdentities | keys[]; ascii_downcase == ($identity | ascii_downcase))
+        and any(.agentPoolProfiles[]; .mode == "System" and
+            (.vnetSubnetId | ascii_downcase) == ($subnet | ascii_downcase))
+    ' <<< "$existing_cluster" >/dev/null \
+        || fail "Existing AKS cluster does not use this module's cluster identity and subnet; refusing to modify it."
+fi
+
+AZURE_SUBSCRIPTION_ID="$SUBSCRIPTION_ID" RESOURCE_GROUP="$RESOURCE_GROUP" \
+    AZURE_LOCATION="$LOCATION" AKS_NAME="$aks_name" KUBERNETES_VERSION="$KUBERNETES_VERSION" \
+    SYSTEM_NODE_VM_SIZE="$SYSTEM_NODE_VM_SIZE" SANDBOX_NODE_VM_SIZE="$SANDBOX_NODE_VM_SIZE" \
+    AKS_SUBNET_ID="$aks_subnet_id" AKS_CLUSTER_IDENTITY_ID="$cluster_identity_id" \
+    bash "$SCRIPT_DIR/provision_aks.sh" --apply
+
+# Validate hosting compatibility before granting access or onboarding Foundry.
+cluster="$(az aks show --resource-group "$RESOURCE_GROUP" --name "$aks_name" --output json)"
+pool="$(az aks nodepool show --resource-group "$RESOURCE_GROUP" --cluster-name "$aks_name" --name sandbox --output json)"
+
+jq -e '.provisioningState == "Succeeded"' <<< "$cluster" >/dev/null \
+    || fail 'AKS must report Succeeded before Foundry provisioning.'
+jq -e '.provisioningState == "Succeeded"' <<< "$pool" >/dev/null \
+    || fail 'Sandbox pool must report Succeeded before Foundry provisioning.'
+jq -e --arg location "$LOCATION" --arg identity "$cluster_identity_id" '
+    .location == $location
+    and .networkProfile.networkPlugin == "azure"
+    and .networkProfile.networkPluginMode == "overlay"
+    and (.networkProfile.networkPolicy | type == "string" and test("\\S") and . != "none")
+    and .oidcIssuerProfile.enabled == true
+    and .securityProfile.workloadIdentity.enabled == true
+    and .aadProfile.enableAzureRbac == true
+    and any(.identity.userAssignedIdentities | keys[]; ascii_downcase == ($identity | ascii_downcase))
+' <<< "$cluster" >/dev/null \
+    || fail 'Existing cluster does not match the required region, identity, networking, federation or Azure RBAC settings.'
+jq -e --arg subnet "$aks_subnet_id" '
+    .mode == "User" and .osSku == "AzureLinux"
+    and .workloadRuntime == "KataVmIsolation"
+    and (.count | type == "number" and . >= 1)
+    and .nodeLabels["agents.ai.azure.com/sandbox-node"] == "true"
+    and (.vnetSubnetId | ascii_downcase) == ($subnet | ascii_downcase)
+' <<< "$pool" >/dev/null \
+    || fail 'Sandbox pool does not meet the Foundry hosting requirements.'
+jq -e '
+    .nodeImageVersion
+    | capture("^AKSAzureLinux-V3katagen2-(?<date>[0-9]{6})\\.(?<revision>[0-9]+)\\.(?<patch>[0-9]+)$")
+    | [.date, .revision, .patch] | map(tonumber)
+    | . >= [202608, 14, 0]
+' <<< "$pool" >/dev/null \
+    || fail 'Sandbox node image must be AKSAzureLinux-V3katagen2-202608.14.0 or later. Upgrade the node image before retrying.'
+
+aks_id="$(jq -er '.id | strings | select(length > 0)' <<< "$cluster")"
+kubelet_principal_id="$(jq -er '.identityProfile.kubeletidentity.objectId | strings | select(length > 0)' <<< "$cluster")"
+
+# Hosting RBAC must exist before account creation.
+az deployment group create \
+    --resource-group "$RESOURCE_GROUP" \
+    --name foundry-aks-permissions \
+    --template-file "$SCRIPT_DIR/hosting-permissions.bicep" \
+    --parameters \
+        "aksName=$aks_name" \
+        "hostingIdentityName=${hosting_identity_id##*/}" \
+        "workloadIdentityName=${workload_identity_id##*/}" \
+        "storageAccountName=${storage_account_id##*/}" \
+        "acrName=${acr_id##*/}" \
+        "kubeletPrincipalId=$kubelet_principal_id" \
+    --output none
+
+account_name="cog-${storage_account_id##*/}"
+project_name="agent-project"
+account_id="/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.CognitiveServices/accounts/$account_name"
+accounts="$(az cognitiveservices account list --resource-group "$RESOURCE_GROUP" --output json)"
+if jq -e --arg name "$account_name" 'any(.[]; (.name | ascii_downcase) == ($name | ascii_downcase))' <<< "$accounts" >/dev/null; then
+    account="$(az rest --method get --url "${account_id}?api-version=2026-07-15-preview" --output json)"
+    jq -e --arg aks "$aks_id" --arg hosting "$hosting_identity_id" \
+        --arg workload "$workload_identity_id" --arg storage "$storage_account_id" '
+        .properties.provisioningState == "Succeeded"
+        and (.properties.agentHostingConfigurations | length) == 1
+        and (.properties.agentHostingConfigurations[0] |
+            .name == "default" and .hostingType == "ManagedCluster"
+            and (.clusterResourceId | ascii_downcase) == ($aks | ascii_downcase)
+            and (.hostingManagementIdentityResourceId | ascii_downcase) == ($hosting | ascii_downcase)
+            and (.workloadIdentityResourceId | ascii_downcase) == ($workload | ascii_downcase)
+            and (.storageAccountResourceId | ascii_downcase) == ($storage | ascii_downcase))
+    ' <<< "$account" >/dev/null \
+        || fail "Existing Foundry account $account_name is not Succeeded or has different immutable hosting settings. Inspect it; this script will not delete or repurpose it."
+else
+    az deployment group create \
+        --resource-group "$RESOURCE_GROUP" \
+        --name foundry-aks-account \
+        --template-file "$SCRIPT_DIR/foundry.bicep" \
+        --parameters "location=$LOCATION" "accountName=$account_name" \
+            "aksId=$aks_id" "hostingIdentityId=$hosting_identity_id" \
+            "workloadIdentityId=$workload_identity_id" "storageAccountId=$storage_account_id" \
+        --output none
+fi
+
+foundry_deployment="$(az deployment group create \
+    --resource-group "$RESOURCE_GROUP" \
+    --name foundry-aks-project \
+    --template-file "$SCRIPT_DIR/foundry-project.bicep" \
+    --parameters "location=$LOCATION" "accountName=$account_name" "projectName=$project_name" \
+        "acrName=${acr_id##*/}" "acrEndpoint=$acr_endpoint" \
+    --output json)"
+project_id="$(jq -er '.properties.outputs.projectId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
+
+# Create a separate API and backend without altering module-01's existing API.
+gateway_deployment="$(az deployment group create \
+    --resource-group "$RESOURCE_GROUP" \
+    --name foundry-aks-gateway \
+    --template-file "$SCRIPT_DIR/apim-gateway.bicep" \
+    --parameters "apimName=apim-agenthost-$deployment_sn" \
+        "accountName=$account_name" "projectName=$project_name" \
+    --output json)"
+gateway_url="$(jq -er '.properties.outputs.gatewayUrl.value | strings | select(length > 0)' <<< "$gateway_deployment")"
+
+# azd and az must be signed in as the same principal, or provide its object ID.
+deployer_id="${AZURE_DEPLOYER_OBJECT_ID:-}"
+if [[ -z "$deployer_id" ]]; then
+    deployer_id="$(az ad signed-in-user show --query id -o tsv)" \
+        || fail 'Set AZURE_DEPLOYER_OBJECT_ID when signed in as a service principal.'
+fi
+[[ -n "$deployer_id" ]] || fail 'The deployer principal object ID is empty.'
+deployer_type="${AZURE_DEPLOYER_PRINCIPAL_TYPE:-User}"
+roles="$(az role assignment list --assignee-object-id "$deployer_id" --scope "$project_id" --include-inherited --output json)"
+if ! jq -e 'any(.[]; (.roleDefinitionId | ascii_downcase | endswith("/eadc314b-1a2d-4efa-be10-5d325db5065e")))' <<< "$roles" >/dev/null; then
+    az role assignment create --assignee-object-id "$deployer_id" --assignee-principal-type "$deployer_type" \
+        --role eadc314b-1a2d-4efa-be10-5d325db5065e --scope "$project_id" --output none
+fi
+for role in 8311e382-0749-4cb8-b61a-304f252e45ec fb382eab-e894-4461-af04-94435c366c3f; do
+    roles="$(az role assignment list --assignee-object-id "$deployer_id" --scope "$acr_id" --include-inherited --output json)"
+    if ! jq -e --arg role "$role" 'any(.[]; (.roleDefinitionId | ascii_downcase | endswith("/" + $role)))' <<< "$roles" >/dev/null; then
+        az role assignment create --assignee-object-id "$deployer_id" --assignee-principal-type "$deployer_type" \
+            --role "$role" --scope "$acr_id" --output none
+    fi
+done
+
+environments="$(azd env list --output json)"
+environment_exists="$(jq -er --arg name "$ENVIRONMENT_NAME" 'any(.[]; .Name == $name) | tostring' <<< "$environments")"
+if [[ "$environment_exists" == true ]]; then
+    azd env select "$ENVIRONMENT_NAME"
+else
+    azd env new "$ENVIRONMENT_NAME" \
+        --subscription "$SUBSCRIPTION_ID" \
+        --location "$LOCATION" \
+        --no-prompt
+fi
+
+azd ai project add --project-id "$project_id" --no-prompt
+azd env set AZURE_SUBSCRIPTION_ID "$SUBSCRIPTION_ID"
+azd env set AZURE_RESOURCE_GROUP "$RESOURCE_GROUP"
+azd env set AZURE_LOCATION "$LOCATION"
+azd env set AKS_RESOURCE_ID "$aks_id"
+azd env set HOSTING_IDENTITY_RESOURCE_ID "$hosting_identity_id"
+azd env set WORKLOAD_IDENTITY_RESOURCE_ID "$workload_identity_id"
+azd env set STORAGE_ACCOUNT_RESOURCE_ID "$storage_account_id"
+azd env set AZURE_CONTAINER_REGISTRY_RESOURCE_ID "$acr_id"
+azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT "$acr_endpoint"
+azd env set AI_MODEL_DEPLOYMENT_NAME "gpt-5.4-mini"
+azd env set APIM_GATEWAY_URL "$gateway_url"
+
+azd deploy --no-prompt
+
+echo "Deployment completed. Agent model calls use $gateway_url."
+echo 'RBAC propagation can take several minutes before agent invocation succeeds.'

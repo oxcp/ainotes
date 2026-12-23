@@ -7,4 +7,7 @@ Caldova-Live-Demo
 tests/
 *.test.*
 __pycache__/
+aks-consumption-plan/
+e2b-on-azure/byoc/
 preview/
+HK-MACAU.*
