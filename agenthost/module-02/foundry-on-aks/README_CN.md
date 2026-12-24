@@ -13,18 +13,18 @@
 | 资源组 | module-01 的已有资源组 `rg-agenthost-workshop` |
 | 区域 | 默认 `westus3`；必须与共享 VNet 和 AKS 一致 |
 | VNet | 已有的 `sboxvnet-<SN>`（`10.40.0.0/16`）；AKS 使用 `foundry-aks-subnet`（`10.40.4.0/22`）；专用终结点使用 `private-link-subnet`（`10.40.1.0/24`） |
-| AKS | Kubernetes `1.36.3`，Azure CNI Overlay、Azure 网络策略、托管身份、Entra 身份验证 / Azure RBAC、OIDC、Workload Identity |
+| AKS | `aks-foundry-aks-<SN>`；Kubernetes `1.36.3`，Azure CNI Overlay、Azure 网络策略、托管身份、Entra 身份验证 / Azure RBAC、OIDC、Workload Identity |
 | 系统节点池 | 一个 `Standard_D4ds_v5` 节点 |
 | Agent 节点池 | 一个 `Standard_D8as_v5` 节点；User 模式、Azure Linux、`KataVmIsolation`，标签 `agents.ai.azure.com/sandbox-node=true` |
 | Pod / Service 网段 | `10.244.0.0/16` / `10.81.0.0/16`；DNS Service IP 为 `10.81.0.10` |
-| 会话快照存储 | 专用 StorageV2、Standard LRS、Hot、HTTPS、TLS 1.2，禁用共享密钥、匿名 Blob、HNS 和公网访问 |
-| 存储网络 | 新建 Blob Private Endpoint 和 DNS 区域组，使用 module-01 已有的专用 DNS 区域及 VNet 链接 |
+| 会话快照存储 | 专用 `stfaks<SN>`（StorageV2、Standard LRS、Hot、HTTPS、TLS 1.2，禁用共享密钥、匿名 Blob、HNS 和公网访问；Azure 存储名不支持 `-`） |
+| 存储网络 | 新建 Blob Private Endpoint `pe-stfaks<SN>-blob` 和 DNS 区域组，使用 module-01 已有的专用 DNS 区域及 VNet 链接 |
 | ACR | module-01 已有注册表；kubelet 获得 AcrPull |
-| Foundry | 新建账户和 `agent-project`，连接本模块 AKS、托管身份与快照资源，并部署 `gpt-5.4-mini` 和共享的托管 Agent 代码 |
+| Foundry | 新建账户 `foundry-aks-<SN>` 和 `agent-project`，连接本模块 AKS、托管身份与快照资源，并部署 `gpt-5.4-mini` 和共享的托管 Agent 代码 |
 | APIM | module-01 已有 APIM；新增 API `/foundry-aks` 和指向新项目的 backend；不改变 module-01 的 `/foundry` API |
 | 遥测 | 本模块不创建 Application Insights |
 
-资源名称后缀根据资源组 ID 稳定生成。AKS 还会创建独立的节点资源组。重复运行时保持订阅、资源组、区域和 azd 环境不变。脚本会复用本模块的集群与沙箱池，并验证关键设置，但不会升级已有节点池。不要指向其他用途的资源，也不要挪用已有 azd 环境。版本和 VM 默认值遵循当前 Foundry 先决条件；仍须确认区域 SKU 容量、配额和预览访问权限。
+资源名称统一采用 module-01 的 `deploymentSN`（`<SN>`）后缀（`aks-foundry-aks-<SN>`、`foundry-aks-<SN>`、`id-foundry-aks-hosting-<SN>`、`id-foundry-aks-snapshots-<SN>`、`stfaks<SN>`、`pe-stfaks<SN>-blob`），与研讨会其他模块保持一致。AKS 还会创建独立的节点资源组。重复运行时保持订阅、资源组、区域和 azd 环境不变。脚本会复用本模块的集群与沙箱池，并验证关键设置，但不会升级已有节点池。不要指向其他用途的资源，也不要挪用已有 azd 环境。版本和 VM 默认值遵循当前 Foundry 先决条件；仍须确认区域 SKU 容量、配额和预览访问权限。
 
 ### 身份边界
 
@@ -206,7 +206,7 @@ python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 
 AKS、两个 VM 节点池、负载均衡器、快照存储、Private Endpoint、共享 ACR/APIM 和模型使用都会产生费用。请遵循组织批准的删除流程。仅运行 `azd down` **不会**清理 azd 之外创建的资源。资源组和共享资源还供其他模块使用：不要将它们作为本模块清理对象。
 
-如需仅清理本模块专用资源（删除并永久 purge Foundry 账户、移除专用 APIM API/backend、删除 AKS 集群、删除托管与快照两套 UAMI、删除快照 Private Endpoint 及专用 `stfaks*` 快照存储），同时保留 module-01 共享资源：
+如需仅清理本模块专用资源（删除并永久 purge Foundry 账户 `foundry-aks-<SN>`、移除专用 APIM API/backend、删除 AKS 集群 `aks-foundry-aks-<SN>`、删除专用 UAMI `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`、删除 Private Endpoint `pe-stfaks<SN>-blob` 及专用快照存储 `stfaks<SN>`），同时保留 module-01 共享资源：
 
 ```bash
 # 仅预览解析出的资源名称，不执行删除。

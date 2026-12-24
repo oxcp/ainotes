@@ -9,7 +9,7 @@ trap 'printf "FAIL: %s (line %s)\n" "${scenario:-setup}" "$LINENO" >&2; cat "$tm
 mkdir "$tmp/bin"
 export TEST_DIR="$tmp"
 export PATH="$tmp/bin:$PATH"
-unset RESOURCE_GROUP SUBSCRIPTION_ID DEPLOYMENT_SN AKS_NAME DEPLOYMENT_NAME
+unset RESOURCE_GROUP SUBSCRIPTION_ID DEPLOYMENT_SN AKS_NAME DEPLOYMENT_NAME PURGE_FOUNDRY
 
 # ── Strict Azure stub and isolated inventory ────────────────────────────────
 cat >"$tmp/bin/az" <<'STUB'
@@ -83,6 +83,17 @@ case "$1 $2 ${3:-}" in
       mutate --arg name "$name" '.groups-=[$name]'
     fi
     ;;
+  'cognitiveservices account list-deleted')
+    jq '.deleted_accounts' "$TEST_DIR/state"
+    ;;
+  'cognitiveservices account purge')
+    acct_name="$(value --name "$@")"
+    [[ "$(value --resource-group "$@")" == rg-agenthost-workshop ]]
+    [[ "$(value --location "$@")" == westus3 ]]
+    [[ "$acct_name" == foundry-agenthost-fixture || "$acct_name" == foundry-aks-fixture ]]
+    jq -e '.groups==["unrelated-group"]' "$TEST_DIR/state" >/dev/null
+    mutate --arg name "$acct_name" '.deleted_accounts |= map(select(.name != $name))'
+    ;;
   'deployment sub delete')
     [[ "$(value --name "$@")" == main-fixture ]]
     jq -e '.groups==["unrelated-group"]' "$TEST_DIR/state" >/dev/null
@@ -107,7 +118,12 @@ setup() {
 {
   "groups": ["rg-agenthost-workshop", "custom-node-rg", "unrelated-group"],
   "clusters": [{"name":"aks-agenthost-fixture", "nodeResourceGroup":"custom-node-rg"}],
-  "deployments": ["main-fixture", "unrelated-deployment"]
+  "deployments": ["main-fixture", "unrelated-deployment"],
+  "deleted_accounts": [
+    {"name":"foundry-agenthost-fixture", "location":"westus3"},
+    {"name":"foundry-aks-fixture", "location":"westus3"},
+    {"name":"foundry-agenthost-other", "location":"westus3"}
+  ]
 }
 JSON
 }
@@ -243,6 +259,38 @@ scenario=absent-group-requires-explicit-suffix
 setup
 change_state '.groups=["unrelated-group"] | .clusters=[]'
 if CONFIRM='delete rg-agenthost-workshop' run --execute; then
+  exit 1
+fi
+no_delete
+
+# ── Foundry account purge flag and interactive confirmation ─────────────────
+scenario=purge-flag-yes-purges-only-workshop-accounts
+setup
+CONFIRM='delete rg-agenthost-workshop' run --execute --purge-foundry yes
+jq -e '[.deleted_accounts[].name] == ["foundry-agenthost-other"]' "$tmp/state" >/dev/null
+grep -q '^cognitiveservices account purge ' "$tmp/calls"
+
+scenario=purge-flag-no-preserves-soft-deleted-accounts
+setup
+CONFIRM='delete rg-agenthost-workshop' run --execute --purge-foundry no
+jq -e '(.deleted_accounts | length) == 3' "$tmp/state" >/dev/null
+! grep -q '^cognitiveservices account purge ' "$tmp/calls"
+
+scenario=purge-interactive-yes
+setup
+CONFIRM=$'delete rg-agenthost-workshop\ny' run --execute
+jq -e '[.deleted_accounts[].name] == ["foundry-agenthost-other"]' "$tmp/state" >/dev/null
+grep -q '48 hours' "$tmp/output"
+
+scenario=purge-interactive-no
+setup
+CONFIRM=$'delete rg-agenthost-workshop\nn' run --execute
+jq -e '(.deleted_accounts | length) == 3' "$tmp/state" >/dev/null
+! grep -q '^cognitiveservices account purge ' "$tmp/calls"
+
+scenario=purge-invalid-option-fails-before-deletion
+setup
+if CONFIRM='delete rg-agenthost-workshop' run --execute --purge-foundry maybe; then
   exit 1
 fi
 no_delete

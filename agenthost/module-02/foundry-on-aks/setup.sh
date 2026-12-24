@@ -219,7 +219,7 @@ az deployment group create \
         "kubeletPrincipalId=$kubelet_principal_id" \
     --output none
 
-account_name="cog-${storage_account_id##*/}"
+account_name="foundry-aks-${deployment_sn}"
 project_name="agent-project"
 account_id="/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.CognitiveServices/accounts/$account_name"
 accounts="$(az cognitiveservices account list --resource-group "$RESOURCE_GROUP" --output json)"

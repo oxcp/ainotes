@@ -172,7 +172,28 @@ if [[ -z "$STORAGE_ACCOUNT" ]]; then
   STORAGE_ACCOUNT="${storage_id##*/}"
 fi
 
-# Fallback discovery by module-specific naming prefixes if deployment history was removed.
+# Fallback discovery using module-01 deploymentSN (<SN>) naming convention,
+# then prefix lookup if deploymentSN or deployment history is unavailable.
+if [[ -z "$STORAGE_ACCOUNT" && -n "$deployment_sn" ]]; then
+  STORAGE_ACCOUNT="stfaks${deployment_sn}"
+fi
+
+if [[ -z "$AKS" && -n "$deployment_sn" ]]; then
+  AKS="aks-foundry-aks-${deployment_sn}"
+fi
+
+if [[ -z "$HOSTING_IDENTITY" && -n "$deployment_sn" ]]; then
+  HOSTING_IDENTITY="id-foundry-aks-hosting-${deployment_sn}"
+fi
+
+if [[ -z "$WORKLOAD_IDENTITY" && -n "$deployment_sn" ]]; then
+  WORKLOAD_IDENTITY="id-foundry-aks-snapshots-${deployment_sn}"
+fi
+
+if [[ -z "$ACCOUNT" && -n "$deployment_sn" ]]; then
+  ACCOUNT="foundry-aks-${deployment_sn}"
+fi
+
 if [[ -z "$STORAGE_ACCOUNT" ]]; then
   STORAGE_ACCOUNT="$(az storage account list \
     --subscription "$SUB" \
@@ -205,15 +226,11 @@ if [[ -z "$WORKLOAD_IDENTITY" ]]; then
     --output tsv 2>/dev/null | tr -d '\r\n' || true)"
 fi
 
-if [[ -z "$ACCOUNT" && -n "$STORAGE_ACCOUNT" ]]; then
-  ACCOUNT="cog-${STORAGE_ACCOUNT}"
-fi
-
 if [[ -z "$ACCOUNT" ]]; then
   ACCOUNT="$(az cognitiveservices account list \
     --subscription "$SUB" \
     --resource-group "$RG" \
-    --query "[?starts_with(name, 'cog-stfaks')].name | [0]" \
+    --query "[?starts_with(name, 'foundry-aks-')].name | [0]" \
     --output tsv 2>/dev/null | tr -d '\r\n' || true)"
 fi
 
@@ -254,29 +271,33 @@ if [[ -z "$LOCATION" ]]; then
 fi
 
 # ── Safety guards: never touch module-01 shared resources ─────────────────────
-if [[ -n "$ACCOUNT" && "$ACCOUNT" == foundry-agenthost* ]]; then
-  fail "Refusing to delete module-01 Foundry account '$ACCOUNT'."
+if [[ -n "$ACCOUNT" ]]; then
+  if [[ "$ACCOUNT" == foundry-agenthost* || ! "$ACCOUNT" =~ ^foundry-aks-[a-z0-9]+$ ]]; then
+    fail "Refusing to delete Foundry account '$ACCOUNT'; expected 'foundry-aks-<SN>'."
+  fi
 fi
 
-if [[ -n "$AKS" && "$AKS" == aks-agenthost* ]]; then
-  fail "Refusing to delete module-03 AKS cluster '$AKS'."
+if [[ -n "$AKS" ]]; then
+  if [[ "$AKS" == aks-agenthost* || ! "$AKS" =~ ^aks-foundry-aks-[a-z0-9]+$ ]]; then
+    fail "Refusing to delete AKS cluster '$AKS'; expected 'aks-foundry-aks-<SN>'."
+  fi
 fi
 
 if [[ -n "$STORAGE_ACCOUNT" ]]; then
   if [[ "$STORAGE_ACCOUNT" == stcagenthost* || ! "$STORAGE_ACCOUNT" =~ ^stfaks[a-z0-9]+$ ]]; then
-    fail "Refusing to delete storage account '$STORAGE_ACCOUNT'; only dedicated 'stfaks*' snapshot accounts may be deleted."
+    fail "Refusing to delete storage account '$STORAGE_ACCOUNT'; only dedicated 'stfaks<SN>' snapshot accounts may be deleted."
   fi
 fi
 
 if [[ -n "$HOSTING_IDENTITY" ]]; then
   if [[ "$HOSTING_IDENTITY" == id-agenthost* || ! "$HOSTING_IDENTITY" =~ ^id-foundry-aks-hosting-[a-z0-9]+$ ]]; then
-    fail "Refusing to delete identity '$HOSTING_IDENTITY'; expected 'id-foundry-aks-hosting-*'."
+    fail "Refusing to delete identity '$HOSTING_IDENTITY'; expected 'id-foundry-aks-hosting-<SN>'."
   fi
 fi
 
 if [[ -n "$WORKLOAD_IDENTITY" ]]; then
   if [[ "$WORKLOAD_IDENTITY" == id-agenthost* || ! "$WORKLOAD_IDENTITY" =~ ^id-foundry-aks-snapshots-[a-z0-9]+$ ]]; then
-    fail "Refusing to delete identity '$WORKLOAD_IDENTITY'; expected 'id-foundry-aks-snapshots-*'."
+    fail "Refusing to delete identity '$WORKLOAD_IDENTITY'; expected 'id-foundry-aks-snapshots-<SN>'."
   fi
 fi
 

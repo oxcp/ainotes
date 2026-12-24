@@ -13,18 +13,18 @@ Create a Foundry BYO-AKS environment using module-01's shared resources and the 
 | Resource group | Existing module-01 resource group `rg-agenthost-workshop` |
 | Region | `westus3` by default; must match the shared VNet and AKS |
 | VNet | Existing `sboxvnet-<SN>` (`10.40.0.0/16`); AKS uses `foundry-aks-subnet` (`10.40.4.0/22`); private endpoint uses `private-link-subnet` (`10.40.1.0/24`) |
-| AKS | Kubernetes `1.36.3`, Azure CNI Overlay, Azure network policy, managed identity, Entra authentication / Azure RBAC, OIDC, Workload Identity |
+| AKS | `aks-foundry-aks-<SN>`; Kubernetes `1.36.3`, Azure CNI Overlay, Azure network policy, managed identity, Entra authentication / Azure RBAC, OIDC, Workload Identity |
 | System node pool | One `Standard_D4ds_v5` node |
 | Agent node pool | One `Standard_D8as_v5` node; User mode, Azure Linux, `KataVmIsolation`, label `agents.ai.azure.com/sandbox-node=true` |
 | Pod / service ranges | `10.244.0.0/16` / `10.81.0.0/16`; DNS service IP `10.81.0.10` |
-| Session snapshot storage | Dedicated StorageV2, Standard LRS, Hot, HTTPS, TLS 1.2, no shared keys, no anonymous blobs, no HNS, public networking disabled |
-| Storage networking | New Blob Private Endpoint and DNS zone group using module-01's existing private DNS zone and VNet link |
+| Session snapshot storage | Dedicated `stfaks<SN>` (StorageV2, Standard LRS, Hot, HTTPS, TLS 1.2, no shared keys, no anonymous blobs, no HNS, public networking disabled; Azure Storage disallows `-`) |
+| Storage networking | New Blob Private Endpoint `pe-stfaks<SN>-blob` and DNS zone group using module-01's existing private DNS zone and VNet link |
 | ACR | Existing module-01 registry; kubelet receives AcrPull |
-| Foundry | New account and `agent-project` connected to this AKS and hosting / snapshot resources; `gpt-5.4-mini` and the shared hosted-agent code |
+| Foundry | New account `foundry-aks-<SN>` and `agent-project` connected to this AKS and hosting / snapshot resources; `gpt-5.4-mini` and the shared hosted-agent code |
 | APIM | Existing module-01 APIM; new API `/foundry-aks` and backend point to the new project; module-01's `/foundry` API is unchanged |
 | Telemetry | Application Insights is not created by this module |
 
-Resource names use a stable suffix derived from the resource group ID. AKS also creates its own node resource group. Keep the same subscription, resource group, location and azd environment on reruns. Reruns reuse this module's cluster and sandbox pool and validate their critical settings; they do not upgrade existing pools. Do not point the module at unrelated resources or repurpose an existing azd environment. Version and VM defaults follow the current Foundry prerequisites; regional SKU capacity, quotas and preview access still need verification.
+Resource names use module-01's `deploymentSN` (`<SN>`) suffix (`aks-foundry-aks-<SN>`, `foundry-aks-<SN>`, `id-foundry-aks-hosting-<SN>`, `id-foundry-aks-snapshots-<SN>`, `stfaks<SN>`, `pe-stfaks<SN>-blob`), consistent with the rest of the workshop. AKS also creates its own node resource group. Keep the same subscription, resource group, location and azd environment on reruns. Reruns reuse this module's cluster and sandbox pool and validate their critical settings; they do not upgrade existing pools. Do not point the module at unrelated resources or repurpose an existing azd environment. Version and VM defaults follow the current Foundry prerequisites; regional SKU capacity, quotas and preview access still need verification.
 
 ### Identity boundaries
 
@@ -206,7 +206,7 @@ python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 
 AKS, both VM pools, load balancers, snapshot storage, Private Endpoint, shared ACR/APIM and model use incur charges. Use your organization's approved deletion process. `azd down` alone does **not** clean up resources created outside azd. The resource group and shared resources also serve other modules: do not delete them as module cleanup.
 
-To remove only this module's dedicated resources (Foundry account delete + permanent purge, dedicated APIM API/backend, AKS cluster, hosting/snapshot UAMIs, snapshot Private Endpoint, and dedicated `stfaks*` snapshot storage) while preserving module-01's shared resources:
+To remove only this module's dedicated resources (Foundry account `foundry-aks-<SN>` delete + permanent purge, dedicated APIM API/backend, AKS cluster `aks-foundry-aks-<SN>`, UAMIs `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`, Private Endpoint `pe-stfaks<SN>-blob`, and dedicated snapshot storage `stfaks<SN>`) while preserving module-01's shared resources:
 
 ```bash
 # Preview resolved resources without deleting anything.

@@ -2,7 +2,6 @@ targetScope = 'resourceGroup'
 
 param location string = 'westus3'
 param deploymentSN string
-param resourceToken string = uniqueString(resourceGroup().id)
 
 var prefix = 'foundry-aks'
 
@@ -20,12 +19,12 @@ resource clusterIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-
 }
 
 resource hostingIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'id-${prefix}-hosting-${resourceToken}'
+  name: 'id-${prefix}-hosting-${deploymentSN}'
   location: location
 }
 
 resource workloadIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'id-${prefix}-snapshots-${resourceToken}'
+  name: 'id-${prefix}-snapshots-${deploymentSN}'
   location: location
 }
 
@@ -40,7 +39,8 @@ resource networkRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: 'stfaks${resourceToken}'
+  // Azure Storage account names allow lowercase alphanumeric characters only (no hyphens).
+  name: 'stfaks${deploymentSN}'
   location: location
   kind: 'StorageV2'
   sku: {
@@ -105,7 +105,7 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: 'acragenthost${deploymentSN}'
 }
 
-output aksName string = 'aks-${prefix}-${resourceToken}'
+output aksName string = 'aks-${prefix}-${deploymentSN}'
 output aksSubnetId string = aksSubnet.id
 output clusterIdentityId string = clusterIdentity.id
 output hostingIdentityId string = hostingIdentity.id

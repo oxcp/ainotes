@@ -81,6 +81,7 @@
 
 > [!WARNING]
 > - **如果需要继续 Module-06，先不要释放资源。** Module-06 依赖 Modules 01–04 创建的共享基础设施。
+> - 如果部署了 **Module-02 方案 2（Foundry on AKS）**，请先运行 [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh)（`--apply`），删除并永久 purge `foundry-aks-<SN>`，并清理 `aks-foundry-aks-<SN>` 及专用快照资源，再删除主资源组。
 > - 如果不继续 Module-06，运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
 > - 如果已经开始或完成 Module-06，请按顺序先运行 [Module-06 资源清理](../module-06/readme_CN.md)中的 [cleanup.sh](../module-06/cleanup.sh)，确认成功后，再运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
 
@@ -97,10 +98,13 @@ bash module-05/cleanup.sh
 ```bash
 bash module-06/cleanup.sh --execute # 如果还没有开始module-06资源部署，可以忽略这一步
 
-bash module-05/cleanup.sh --execute # 如果不需要上一步，或上一步已经成功后再继续
+bash module-05/cleanup.sh --execute # 交互式询问是否 purge 软删除的 Foundry 账户
+# 也可通过参数直接指定：
+# bash module-05/cleanup.sh --execute --purge-foundry yes   # 自动永久 purge 软删除的 Foundry 账户
+# bash module-05/cleanup.sh --execute --purge-foundry no    # 保留 Foundry 账户软删除状态（48 小时）
 ```
 
-Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资源组名称>`，默认是 `delete rg-agenthost-workshop`。任一步失败时停止，检查错误，不要跳过失败继续删除。预览和执行时须使用相同的环境变量。
+Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资源组名称>`，默认是 `delete rg-agenthost-workshop`。未传入 `--purge-foundry` 时，`--execute` 还会交互式询问是否永久 purge 本次研讨会的软删除 Foundry 账户（`foundry-agenthost-<SN>` / `foundry-aks-<SN>`）：**如果不 purge**，账户会保留软删除状态 48 小时（期间仍可恢复，但对应的自定义子域会被占用、无法使用同一 `<SN>` 复用）；**如果 purge**，则会立即永久删除且不可恢复。任一步失败时停止，检查错误，不要跳过失败继续删除。预览和执行时须使用相同的环境变量。
 
 本脚本优先使用已有环境变量，未设置或为空时采用以下默认值：
 
@@ -111,6 +115,7 @@ Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资�
 | `DEPLOYMENT_SN` | 目标资源组 tag `deploymentSN`；已有值必须与 tag 一致，否则停止。资源组已不存在时须显式设置 |
 | `AKS_NAME` | `aks-agenthost-<deploymentSN>` |
 | `DEPLOYMENT_NAME` | `main-<deploymentSN>` |
+| `PURGE_FOUNDRY` | 未设置（`--execute` 时交互式询问，默认 `no`）；支持 `yes` 或 `no`，会被 `--purge-foundry` 覆盖 |
 
 例如：`RESOURCE_GROUP=<资源组> SUBSCRIPTION_ID=<订阅 GUID> bash module-05/cleanup.sh`。脚本会删除整个选定主资源组和预览中显示的 AKS 节点资源组，请仔细检查这两个目标。
 
@@ -118,7 +123,8 @@ Module-06 要求输入 `delete module-06`；本模块要求输入 `delete <资�
 
 1. 删除 `aks-agenthost-<deploymentSN>`，等待完成。删除前从 AKS 读取其节点资源组；如果 AKS 已不存在，则采用研讨会命名规则 `<RESOURCE_GROUP>-aks-node-<SN>`。AKS 通常会自动删除节点资源组；如果仍有残留，则显式删除，并确认节点资源组已不存在后再继续。
 2. 删除整个 `rg-agenthost-workshop`，并检查资源组已不存在。Azure 会一起删除其资源和资源组级 deployment 记录。
-3. 仅删除本次研讨会的订阅 deployment `main-<deploymentSN>`，并检查记录已移除，不影响其他订阅 deployment 记录。脚本在任何删除前，从资源组 tag `deploymentSN` 读取并保存该值；缺失或无效则停止，不猜测部署名称。
+3. 处理软删除的 Foundry 账户（`foundry-agenthost-<SN>`、`foundry-aks-<SN>`）：若指定 `--purge-foundry yes`（或交互回答 `y`/`yes`），执行永久 purge；若为 `no`，则保留 48 小时软删除状态。
+4. 仅删除本次研讨会的订阅 deployment `main-<deploymentSN>`，并检查记录已移除，不影响其他订阅 deployment 记录。脚本在任何删除前，从资源组 tag `deploymentSN` 读取并保存该值；缺失或无效则停止，不猜测部署名称。
 
 > [!tip]
 > 如果主资源组已删除，但后续步骤失败，请显式设置原来的 `DEPLOYMENT_SN` 后重新运行，无需再读取已删除的 tag 即可完成清理。

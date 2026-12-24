@@ -81,6 +81,7 @@ Recap the three solutions, review selection guidance, cost optimization, and pro
 
 > [!WARNING]
 > - **Do not release resources yet if you plan to continue with Module-06.** Module-06 depends on the shared infrastructure created by Modules 01–04.
+> - If you deployed **Module-02 Option 2 (Foundry on AKS)**, first run [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh) (`--apply`) to delete and permanently purge `foundry-aks-<SN>` and remove `aks-foundry-aks-<SN>` and its dedicated snapshot resources before deleting the resource group.
 > - If you are not continuing with Module-06, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
 > - If you have started or completed Module-06, first run [cleanup.sh](../module-06/cleanup.sh) following the [Module-06 cleanup instructions](../module-06/readme.md). After it succeeds, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
 
@@ -97,10 +98,13 @@ After confirming the targets and backing up important data, execute in order:
 ```bash
 bash module-06/cleanup.sh --execute # Skip this step if Module-06 resource deployment has not started
 
-bash module-05/cleanup.sh --execute # Continue if the previous step is unnecessary or has succeeded
+bash module-05/cleanup.sh --execute # Interactive prompt for Foundry account purge
+# Or specify non-interactively:
+# bash module-05/cleanup.sh --execute --purge-foundry yes   # Permanently purge soft-deleted Foundry accounts
+# bash module-05/cleanup.sh --execute --purge-foundry no    # Keep Foundry accounts soft-deleted (48h)
 ```
 
-Module-06 requires typing `delete module-06`; this module requires `delete <resource-group-name>`, defaulting to `delete rg-agenthost-workshop`. Stop on any failure and investigate the error rather than continuing deletion. Use the same environment variables for preview and execution.
+Module-06 requires typing `delete module-06`; this module requires `delete <resource-group-name>`, defaulting to `delete rg-agenthost-workshop`. When `--purge-foundry` is omitted, `--execute` also asks whether to permanently purge soft-deleted Foundry accounts (`foundry-agenthost-<SN>` / `foundry-aks-<SN>`): **if not purged**, they remain in soft-delete for 48 hours (recoverable, but their custom subdomain names stay reserved and cannot be reused with the same `<SN>`); **if purged**, they are permanently deleted and cannot be recovered. Stop on any failure and investigate the error rather than continuing deletion. Use the same environment variables for preview and execution.
 
 The script uses existing environment variables first, applying these defaults when they are unset or empty:
 
@@ -111,6 +115,7 @@ The script uses existing environment variables first, applying these defaults wh
 | `DEPLOYMENT_SN` | The target resource group's `deploymentSN` tag; an existing value must match the tag or cleanup stops. Required explicitly if the group is already absent |
 | `AKS_NAME` | `aks-agenthost-<deploymentSN>` |
 | `DEPLOYMENT_NAME` | `main-<deploymentSN>` |
+| `PURGE_FOUNDRY` | Unset (prompts interactively during `--execute`, default `no`); accepts `yes` or `no`, overridden by `--purge-foundry` |
 
 For example: `RESOURCE_GROUP=<resource-group> SUBSCRIPTION_ID=<subscription GUID> bash module-05/cleanup.sh`. The script deletes the entire selected resource group and the AKS node resource group shown in the preview; inspect both carefully.
 
@@ -118,7 +123,8 @@ By default, the script cleans up `rg-agenthost-workshop` in this order (environm
 
 1. Delete `aks-agenthost-<deploymentSN>` and wait for completion. Read its node resource group from AKS before deletion; if AKS is already absent, use the workshop convention `<RESOURCE_GROUP>-aks-node-<SN>`. AKS normally deletes its node resource group automatically; explicitly delete it if it remains, and verify it is absent before continuing.
 2. Delete the entire `rg-agenthost-workshop` and verify that the group no longer exists. Azure removes its resources and resource-group deployment records together.
-3. Delete only the subscription deployment `main-<deploymentSN>` and verify its removal, leaving unrelated subscription deployment records untouched. Before any deletion, the script reads and saves `deploymentSN` from the resource group's tags. Missing or invalid values stop cleanup instead of guessing a deployment name.
+3. Handle soft-deleted Foundry accounts (`foundry-agenthost-<SN>` and `foundry-aks-<SN>`): permanently purge them if `--purge-foundry yes` (or `y`/`yes` at the prompt) was chosen, or leave them in 48-hour soft-delete if `no`.
+4. Delete only the subscription deployment `main-<deploymentSN>` and verify its removal, leaving unrelated subscription deployment records untouched. Before any deletion, the script reads and saves `deploymentSN` from the resource group's tags. Missing or invalid values stop cleanup instead of guessing a deployment name.
 
 > [!tip]
 > If the main group was deleted but a later step failed, rerun with the original `DEPLOYMENT_SN` explicitly set to finish cleanup without needing the deleted tag.
