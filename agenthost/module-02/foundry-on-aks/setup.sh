@@ -292,6 +292,11 @@ for role in 8311e382-0749-4cb8-b61a-304f252e45ec fb382eab-e894-4461-af04-94435c3
             --role "$role" --scope "$acr_id" --output none
     fi
 done
+roles="$(az role assignment list --assignee-object-id "$deployer_id" --scope "$aks_id" --include-inherited --output json)"
+if ! jq -e 'any(.[]; (.roleDefinitionId | ascii_downcase | endswith("/b1ff04bb-8a4e-4dc4-8eb5-8693973ce19b")))' <<< "$roles" >/dev/null; then
+    az role assignment create --assignee-object-id "$deployer_id" --assignee-principal-type "$deployer_type" \
+        --role b1ff04bb-8a4e-4dc4-8eb5-8693973ce19b --scope "$aks_id" --output none
+fi
 
 environments="$(azd env list --output json)"
 environment_exists="$(jq -er --arg name "$ENVIRONMENT_NAME" 'any(.[]; .Name == $name) | tostring' <<< "$environments")"
@@ -316,6 +321,13 @@ azd env set AZURE_CONTAINER_REGISTRY_RESOURCE_ID "$acr_id"
 azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT "$acr_endpoint"
 azd env set AI_MODEL_DEPLOYMENT_NAME "gpt-5.4-mini"
 azd env set APIM_GATEWAY_URL "$gateway_url"
+
+# azure.ai.agents rejects service paths containing '..'; stage the shared agent source locally.
+shared_agent_src="$SCRIPT_DIR/../agent-src"
+[[ -d "$shared_agent_src" ]] || fail "Shared agent source directory not found: $shared_agent_src."
+rm -rf "$SCRIPT_DIR/agent-src"
+cp -r "$shared_agent_src" "$SCRIPT_DIR/agent-src"
+rm -rf "$SCRIPT_DIR/agent-src/__pycache__"
 
 azd deploy --no-prompt
 

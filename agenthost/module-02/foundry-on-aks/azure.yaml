@@ -22,7 +22,7 @@ services:
         - Azure AI AgentServer
         - Responses Protocol
         - Streaming
-    project: ../agent-src
+    project: ./agent-src
     language: python
     docker:
       path: Dockerfile
