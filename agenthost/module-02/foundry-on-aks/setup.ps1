@@ -5,8 +5,8 @@ param(
     [string]$ResourceGroup = ($env:AZURE_RESOURCE_GROUP ? $env:AZURE_RESOURCE_GROUP : 'rg-agenthost-workshop'),
     [string]$Location = ($env:AZURE_LOCATION ? $env:AZURE_LOCATION : 'westus3'),
     [string]$KubernetesVersion = ($env:KUBERNETES_VERSION ? $env:KUBERNETES_VERSION : '1.36.3'),
-    [string]$SystemNodeVmSize = ($env:SYSTEM_NODE_VM_SIZE ? $env:SYSTEM_NODE_VM_SIZE : 'Standard_D4ds_v5'),
-    [string]$SandboxNodeVmSize = ($env:SANDBOX_NODE_VM_SIZE ? $env:SANDBOX_NODE_VM_SIZE : 'Standard_D8as_v5'),
+    [string]$SystemNodeVmSize = ($env:SYSTEM_NODE_VM_SIZE ? $env:SYSTEM_NODE_VM_SIZE : 'Standard_D4ds_v7'),
+    [string]$SandboxNodeVmSize = ($env:SANDBOX_NODE_VM_SIZE ? $env:SANDBOX_NODE_VM_SIZE : 'Standard_D8ds_v7'),
     [string]$EnvironmentName = ($env:AZURE_ENV_NAME ? $env:AZURE_ENV_NAME : 'foundry-on-aks'),
     [switch]$Apply = ($env:APPLY ? [bool]::Parse($env:APPLY) : $false)
 )

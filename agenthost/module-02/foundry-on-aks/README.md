@@ -14,8 +14,8 @@ Create a Foundry BYO-AKS environment using module-01's shared resources and the 
 | Region | `westus3` by default; must match the shared VNet and AKS |
 | VNet | Existing `sboxvnet-<SN>` (`10.40.0.0/16`); AKS uses `foundry-aks-subnet` (`10.40.4.0/22`); private endpoint uses `private-link-subnet` (`10.40.1.0/24`) |
 | AKS | `aks-foundry-aks-<SN>`; Kubernetes `1.36.3`, Azure CNI Overlay, Azure network policy, managed identity, Entra authentication / Azure RBAC, OIDC, Workload Identity |
-| System node pool | One `Standard_D4ds_v5` node |
-| Agent node pool | One `Standard_D8as_v5` node; User mode, Azure Linux, `KataVmIsolation`, label `agents.ai.azure.com/sandbox-node=true` |
+| System node pool | One `Standard_D4ds_v7` node |
+| Agent node pool | One `Standard_D8ds_v7` node; User mode, Azure Linux, `KataVmIsolation`, label `agents.ai.azure.com/sandbox-node=true` |
 | Pod / service ranges | `10.244.0.0/16` / `10.81.0.0/16`; DNS service IP `10.81.0.10` |
 | Session snapshot storage | Dedicated `stfaks<SN>` (StorageV2, Standard LRS, Hot, HTTPS, TLS 1.2, no shared keys, no anonymous blobs, no HNS, public networking disabled; Azure Storage disallows `-`) |
 | Storage networking | New Blob Private Endpoint `pe-stfaks<SN>-blob` and DNS zone group using module-01's existing private DNS zone and VNet link |
@@ -92,8 +92,8 @@ Run the following commands from this directory in Linux or WSL.
 | `--resource-group` | `AZURE_RESOURCE_GROUP` | `rg-agenthost-workshop` |
 | `--location` | `AZURE_LOCATION` | `westus3` |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
-| `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v5` |
-| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8as_v5` |
+| `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v7` |
+| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8ds_v7` |
 | `--environment-name` | `AZURE_ENV_NAME` | `foundry-on-aks` |
 | `--apply` / `--no-apply` | `APPLY` | `false` |
 
@@ -128,8 +128,8 @@ bash ./setup.sh --apply \
     --resource-group 'rg-agenthost-workshop' \
     --location 'westus3' \
     --kubernetes-version '1.36.3' \
-    --system-node-vm-size 'Standard_D4ds_v5' \
-    --sandbox-node-vm-size 'Standard_D8as_v5' \
+    --system-node-vm-size 'Standard_D4ds_v7' \
+    --sandbox-node-vm-size 'Standard_D8ds_v7' \
     --environment-name 'foundry-on-aks'
 ```
 

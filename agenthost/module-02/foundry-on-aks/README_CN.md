@@ -14,8 +14,8 @@
 | 区域 | 默认 `westus3`；必须与共享 VNet 和 AKS 一致 |
 | VNet | 已有的 `sboxvnet-<SN>`（`10.40.0.0/16`）；AKS 使用 `foundry-aks-subnet`（`10.40.4.0/22`）；专用终结点使用 `private-link-subnet`（`10.40.1.0/24`） |
 | AKS | `aks-foundry-aks-<SN>`；Kubernetes `1.36.3`，Azure CNI Overlay、Azure 网络策略、托管身份、Entra 身份验证 / Azure RBAC、OIDC、Workload Identity |
-| 系统节点池 | 一个 `Standard_D4ds_v5` 节点 |
-| Agent 节点池 | 一个 `Standard_D8as_v5` 节点；User 模式、Azure Linux、`KataVmIsolation`，标签 `agents.ai.azure.com/sandbox-node=true` |
+| 系统节点池 | 一个 `Standard_D4ds_v7` 节点 |
+| Agent 节点池 | 一个 `Standard_D8ds_v7` 节点；User 模式、Azure Linux、`KataVmIsolation`，标签 `agents.ai.azure.com/sandbox-node=true` |
 | Pod / Service 网段 | `10.244.0.0/16` / `10.81.0.0/16`；DNS Service IP 为 `10.81.0.10` |
 | 会话快照存储 | 专用 `stfaks<SN>`（StorageV2、Standard LRS、Hot、HTTPS、TLS 1.2，禁用共享密钥、匿名 Blob、HNS 和公网访问；Azure 存储名不支持 `-`） |
 | 存储网络 | 新建 Blob Private Endpoint `pe-stfaks<SN>-blob` 和 DNS 区域组，使用 module-01 已有的专用 DNS 区域及 VNet 链接 |
@@ -93,7 +93,7 @@ azd extension list
 | `--location` | `AZURE_LOCATION` | `westus3` |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
 | `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v7` |
-| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8as_v7` |
+| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8ds_v7` |
 | `--environment-name` | `AZURE_ENV_NAME` | `foundry-on-aks` |
 | `--apply` / `--no-apply` | `APPLY` | `false` |
 
@@ -128,8 +128,8 @@ bash ./setup.sh --apply \
     --resource-group 'rg-agenthost-workshop' \
     --location 'westus3' \
     --kubernetes-version '1.36.3' \
-    --system-node-vm-size 'Standard_D4ds_v5' \
-    --sandbox-node-vm-size 'Standard_D8as_v5' \
+    --system-node-vm-size 'Standard_D4ds_v7' \
+    --sandbox-node-vm-size 'Standard_D8ds_v7' \
     --environment-name 'foundry-on-aks'
 ```
 
@@ -158,10 +158,11 @@ Windows PowerShell 用户仍可使用 [setup.ps1](setup.ps1)，它会在 WSL 中
 先创建或选择用于本模块的 `azd` 环境，然后将工作区绑定到已连接 AKS 的目标 Foundry 账户下的项目（参考 [Provision Foundry and connect it to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=portal#provision-foundry-and-connect-it-to-aks)）：
 
 ```bash
+export SUBSCRIPTION_ID=$(az account show --query id --output tsv 2>/dev/null | tr -d '\r\n')
 # 首次运行时创建新环境；已有环境时改用 azd env select foundry-on-aks
 azd env new foundry-on-aks \
-    --subscription "<subscription-id>" \
-    --location "<aks-cluster-region>"
+    --subscription "$SUBSCRIPTION_ID" \
+    --location "$AZURE_LOCATION"
 
 azd ai project add --project-id "<foundry-project-resource-id>"
 ```
