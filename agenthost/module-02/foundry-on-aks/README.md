@@ -150,6 +150,73 @@ The request path is Agent → `https://<apim-name>.azure-api.net/foundry-aks/ope
 
 Native-command failures stop the script. If RBAC propagation delays cause onboarding to fail, wait and rerun with the same arguments; do not delete resources or switch identities as a workaround. Local azd state stays in ignored `.azure/`.
 
+## Target the Foundry project and deploy the agent
+
+Running `setup.sh --apply` automatically performs the `azd` project binding, environment variable configuration, and deployment steps below. If you provisioned AKS, the Foundry account/project, the model, and the APIM API separately (for example via the Azure portal or step-by-step Bicep deployments), or need to reconfigure and deploy the agent independently, run the following steps from this directory.
+
+### 1. Target the Foundry account and project
+
+Create or select the `azd` environment for this module, then bind the workspace to the project under the target Foundry account connected to AKS (see [Provision Foundry and connect it to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=portal#provision-foundry-and-connect-it-to-aks)):
+
+```bash
+# Create a new environment on first run; use `azd env select foundry-on-aks` if it already exists
+azd env new foundry-on-aks \
+    --subscription "<subscription-id>" \
+    --location "<aks-cluster-region>"
+
+azd ai project add --project-id "<foundry-project-resource-id>"
+```
+
+`<foundry-project-resource-id>` uses the format:
+
+```text
+/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/foundry-aks-<SN>/projects/agent-project
+```
+
+> `services.ai-project` in [azure.yaml](azure.yaml) already omits the `agentHosting` block because the AKS hosting connection is configured when the Foundry account is created.
+
+### 2. Set azd environment variables for the agent
+
+Before running `azd deploy`, set the two environment variables referenced by [azure.yaml](azure.yaml) using `azd env set`:
+
+- `AI_MODEL_DEPLOYMENT_NAME`: The deployment name used when deploying the Foundry model (defaults to `gpt-5.4-mini` in this module).
+- `APIM_GATEWAY_URL`: The endpoint of the newly added API in APIM (`https://<apim-name>.azure-api.net/foundry-aks`, which defaults to `https://apim-agenthost-<SN>.azure-api.net/foundry-aks` in this module).
+
+```bash
+azd env set AI_MODEL_DEPLOYMENT_NAME "<model-deployment-name>"
+azd env set APIM_GATEWAY_URL "https://<apim-name>.azure-api.net/foundry-aks"
+```
+
+### 3. Deploy and test the hosted agent
+
+After targeting the project and setting the environment variables, build and deploy the hosted agent, check its status, and invoke it (see [Deploy and test the sample agent on Foundry](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=azd#deploy-and-test-the-sample-agent-on-foundry)):
+
+```bash
+# Build the image and deploy the hosted agent
+azd deploy
+
+# Check hosted-agent status and confirm the JSON output includes instance_identity.principal_id
+azd ai agent show --output json
+
+# Check agent readiness and diagnostics (diagnostics do not test model invocation)
+azd ai agent doctor
+```
+
+> **Model access note:** This module defaults to `MODEL_ROUTING="gateway"`, so the agent calls models through APIM (`/foundry-aks`) and APIM authenticates to the new Foundry account with its system-assigned identity; you do not need to assign a model role to `instance_identity.principal_id`. If you switch to direct Foundry calls instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
+
+Once RBAC has propagated and `azd ai agent doctor` reports no blocking failures, run a multi-turn invocation test and inspect the logs:
+
+```bash
+azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
+azd ai agent invoke "What test word did I ask you to remember?"
+
+# Inspect system and console logs using the session ID returned above
+azd ai agent monitor --session-id "<session-id>" --type system --tail 100
+azd ai agent monitor --session-id "<session-id>" --type console --tail 100
+```
+
+The second reply should include `ORCHID`, confirming that the agent is running on AKS and that the Foundry session preserved conversation context.
+
 ## Networking boundary
 
 **This is not an end-to-end private Foundry deployment.** Snapshot access is private-only, but Foundry API access, the Foundry router load balancer, AKS API access and ACR use public endpoints. This baseline does not configure Foundry VNet injection, ACR Private Link, custom NSGs, a firewall or deny-by-default egress.

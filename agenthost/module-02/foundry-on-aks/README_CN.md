@@ -150,6 +150,73 @@ Windows PowerShell 用户仍可使用 [setup.ps1](setup.ps1)，它会在 WSL 中
 
 原生命令失败会终止脚本。若 RBAC 传播延迟导致接入失败，等待后使用相同参数重试；不要以删除资源或更换身份来绕过问题。本地 azd 状态保存在已忽略的 `.azure/` 中。
 
+## 绑定目标 Foundry 项目与部署 Agent
+
+运行 `setup.sh --apply` 时，脚本会自动完成以下 `azd` 绑定、环境变量配置与部署步骤。如果你是先单独安装好了 AKS、Foundry 账户/项目、模型和 APIM API（例如通过 Azure 门户或分步 Bicep 部署），或者需要重新配置并单独部署 Agent，请在本目录按以下顺序执行。
+
+### 1. 设置目标 Foundry 账户与项目
+
+先创建或选择用于本模块的 `azd` 环境，然后将工作区绑定到已连接 AKS 的目标 Foundry 账户下的项目（参考 [Provision Foundry and connect it to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=portal#provision-foundry-and-connect-it-to-aks)）：
+
+```bash
+# 首次运行时创建新环境；已有环境时改用 azd env select foundry-on-aks
+azd env new foundry-on-aks \
+    --subscription "<subscription-id>" \
+    --location "<aks-cluster-region>"
+
+azd ai project add --project-id "<foundry-project-resource-id>"
+```
+
+`<foundry-project-resource-id>` 的格式为：
+
+```text
+/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/foundry-aks-<SN>/projects/agent-project
+```
+
+> 本目录的 [azure.yaml](azure.yaml) 中 `services.ai-project` 已不包含 `agentHosting` 块，因为 AKS 托管连接已在创建 Foundry 账户时配置完成。
+
+### 2. 配置 Agent 所需的 azd 环境变量
+
+在运行 `azd deploy` 之前，必须通过 `azd env set` 设置 [azure.yaml](azure.yaml) 引用的两个环境变量：
+
+- `AI_MODEL_DEPLOYMENT_NAME`：在目标 Foundry 账户中部署模型时的部署名（本模块默认为 `gpt-5.4-mini`）。
+- `APIM_GATEWAY_URL`：在 APIM 中为本模块新添加的 API 的 endpoint（本模块为 `https://<apim-name>.azure-api.net/foundry-aks`，默认即 `https://apim-agenthost-<SN>.azure-api.net/foundry-aks`）。
+
+```bash
+azd env set AI_MODEL_DEPLOYMENT_NAME "<model-deployment-name>"
+azd env set APIM_GATEWAY_URL "https://<apim-name>.azure-api.net/foundry-aks"
+```
+
+### 3. 部署并测试托管 Agent
+
+完成目标项目绑定和环境变量设置后，构建并部署托管 Agent，然后检查状态并调用验证（参考 [Deploy and test the sample agent on Foundry](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=azd#deploy-and-test-the-sample-agent-on-foundry)）：
+
+```bash
+# 构建镜像并部署托管 Agent
+azd deploy
+
+# 查看托管 Agent 状态，确认 JSON 输出中包含 instance_identity.principal_id
+azd ai agent show --output json
+
+# 检查 Agent 就绪状态与诊断信息（诊断不会测试模型调用）
+azd ai agent doctor
+```
+
+> **模型访问权限说明：** 本模块默认 `MODEL_ROUTING="gateway"`，Agent 通过 APIM（`/foundry-aks`）调用模型，由 APIM 系统分配身份向新 Foundry 账户认证，因此无需为 `instance_identity.principal_id` 单独分配模型角色。若你改为直连 Foundry 模型而非经过 APIM，请按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
+
+待 RBAC 生效且 `azd ai agent doctor` 无阻塞错误后，发起多轮会话测试并查看日志：
+
+```bash
+azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
+azd ai agent invoke "What test word did I ask you to remember?"
+
+# 使用上一步返回的 session ID 查看系统与控制台日志
+azd ai agent monitor --session-id "<session-id>" --type system --tail 100
+azd ai agent monitor --session-id "<session-id>" --type console --tail 100
+```
+
+第二轮回复应包含 `ORCHID`，证明 Agent 已在 AKS 上运行且 Foundry 会话保留了上下文。
+
 ## 网络边界
 
 **本方案不是 Foundry 端到端全私网部署。** 快照访问仅走私网，但 Foundry API、Foundry router 负载均衡器、AKS API 和 ACR 使用公网终结点。此基线不配置 Foundry VNet 注入、ACR Private Link、自定义 NSG、防火墙或默认拒绝出站策略。

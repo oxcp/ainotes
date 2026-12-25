@@ -389,10 +389,10 @@ AKS_NAMES="${AKS_NAMES//$'\r'/}"
 if ! grep -Fxq -- "$AKS_NAME" <<<"$AKS_NAMES"; then
   load_available_vm_skus
   SYSTEM_NODE_VM_SIZE="$(
-    select_vm_size "system node pool" "$SYSTEM_NODE_VM_SIZE" "Standard_D4ds_v5" 4 16
+    select_vm_size "system node pool" "$SYSTEM_NODE_VM_SIZE" "Standard_D4ds_v7" 4 16
   )"
   SANDBOX_NODE_VM_SIZE="$(
-    select_vm_size "sandbox node pool" "$SANDBOX_NODE_VM_SIZE" "Standard_D8as_v5" 8 32
+    select_vm_size "sandbox node pool" "$SANDBOX_NODE_VM_SIZE" "Standard_D8as_v7" 8 32
   )"
   echo "Selected system node VM size:  ${SYSTEM_NODE_VM_SIZE}"
   echo "Selected sandbox node VM size: ${SANDBOX_NODE_VM_SIZE}"
