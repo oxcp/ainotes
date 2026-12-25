@@ -35,7 +35,7 @@ resource foundryModel 'Microsoft.CognitiveServices/accounts/deployments@2026-03-
   }
 }
 
-resource project 'Microsoft.CognitiveServices/accounts/projects@2026-07-15-preview' = {
+resource project 'Microsoft.CognitiveServices/accounts/projects@2026-03-01' = {
   parent: foundryAccount
   name: projectName
   location: location
