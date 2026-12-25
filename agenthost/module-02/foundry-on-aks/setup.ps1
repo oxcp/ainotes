@@ -12,6 +12,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Apply -and [string]::IsNullOrWhiteSpace($SubscriptionId)) {
+    $resolvedSubscription = if ($IsWindows) {
+        & wsl.exe --exec az account show --query id --output tsv 2>$null
+    } else {
+        & az account show --query id --output tsv 2>$null
+    }
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($resolvedSubscription)) {
+        $SubscriptionId = $resolvedSubscription.Trim()
+    }
+}
+
 $argsForSetup = @(
     '--resource-group', $ResourceGroup, '--location', $Location,
     '--kubernetes-version', $KubernetesVersion,
@@ -19,7 +30,9 @@ $argsForSetup = @(
     '--sandbox-node-vm-size', $SandboxNodeVmSize,
     '--environment-name', $EnvironmentName
 )
-if ($SubscriptionId) { $argsForSetup += @('--subscription-id', $SubscriptionId) }
+if (-not [string]::IsNullOrWhiteSpace($SubscriptionId)) {
+    $argsForSetup += @('--subscription-id', $SubscriptionId.Trim())
+}
 $argsForSetup += ($Apply ? '--apply' : '--no-apply')
 
 if ($IsWindows) {

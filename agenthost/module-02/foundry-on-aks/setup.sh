@@ -20,7 +20,7 @@ fail() {
 usage() {
     cat <<'USAGE'
 Usage: bash setup.sh [options]
-  --subscription-id ID       AZURE_SUBSCRIPTION_ID
+  --subscription-id ID       AZURE_SUBSCRIPTION_ID (default: current Azure CLI subscription)
   --resource-group NAME      AZURE_RESOURCE_GROUP
   --location REGION          AZURE_LOCATION
   --kubernetes-version VER   KUBERNETES_VERSION
@@ -76,7 +76,7 @@ APPLY="${APPLY,,}"
 [[ "$APPLY" == true || "$APPLY" == false ]] || fail 'APPLY must be true or false.'
 
 cat <<PLAN
-Subscription: $SUBSCRIPTION_ID
+Subscription: ${SUBSCRIPTION_ID:-<current Azure CLI subscription>}
 Resource group: $RESOURCE_GROUP
 Region: $LOCATION
 Kubernetes: $KUBERNETES_VERSION
@@ -90,14 +90,19 @@ Foundry, APIM and ACR use public endpoints; snapshot storage is private-only.
 PLAN
 
 if [[ "$APPLY" == false ]]; then
-    echo 'Preview only. Use --apply --subscription-id <id> to provision billable resources.'
+    echo 'Preview only. Use --apply to provision billable resources.'
     exit 0
 fi
 
-[[ -n "${SUBSCRIPTION_ID//[[:space:]]/}" ]] || fail 'Specify --subscription-id or set AZURE_SUBSCRIPTION_ID.'
 for tool in az azd jq; do
     command -v "$tool" >/dev/null 2>&1 || fail "Required tool not found: $tool."
 done
+
+if [[ -z "${SUBSCRIPTION_ID//[[:space:]]/}" ]]; then
+    SUBSCRIPTION_ID="$(az account show --query id --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+fi
+[[ -n "${SUBSCRIPTION_ID//[[:space:]]/}" ]] \
+    || fail "Specify --subscription-id, set AZURE_SUBSCRIPTION_ID, or sign in with 'az login'."
 
 cd "$SCRIPT_DIR"
 

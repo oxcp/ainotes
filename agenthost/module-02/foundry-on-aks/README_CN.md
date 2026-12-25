@@ -84,16 +84,16 @@ azd extension list
 
 在 Linux 或 WSL 中进入本目录，运行以下命令。
 
-[setup.sh](setup.sh) 采用 **显式输入参数 > 环境变量 > 内置默认值**。环境变量未设置或为空时使用下表默认值。订阅 ID 没有默认值，仅在实际部署时必填。这里指进程环境变量，不会自动从 azd 的 `.env` 文件加载参数。
+[setup.sh](setup.sh) 采用 **显式输入参数 > 环境变量 > 内置默认值**。环境变量未设置或为空时使用下表默认值。订阅 ID 默认自动使用当前 Azure CLI 订阅（通过 `az account show` 获取），无需手动设置 `AZURE_SUBSCRIPTION_ID`，如需切换目标订阅再通过 `--subscription-id` 覆盖。这里指进程环境变量，不会自动从 azd 的 `.env` 文件加载参数。
 
 | Bash 选项 | 环境变量 | 默认值 |
 | --- | --- | --- |
-| `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | 实际部署时必填 |
+| `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | 当前 Azure CLI 订阅 |
 | `--resource-group` | `AZURE_RESOURCE_GROUP` | `rg-agenthost-workshop` |
 | `--location` | `AZURE_LOCATION` | `westus3` |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
-| `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v5` |
-| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8as_v5` |
+| `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v7` |
+| `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8as_v7` |
 | `--environment-name` | `AZURE_ENV_NAME` | `foundry-on-aks` |
 | `--apply` / `--no-apply` | `APPLY` | `false` |
 
@@ -105,7 +105,6 @@ azd extension list
 # 仅预览，不调用 Azure。
 bash ./setup.sh
 
-export AZURE_SUBSCRIPTION_ID='<subscription-id>'
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
 export AZURE_LOCATION='westus3'
 bash ./setup.sh --apply
@@ -118,7 +117,7 @@ bash ./setup.sh --help
 也支持完全通过环境变量配置：
 
 ```bash
-AZURE_SUBSCRIPTION_ID='<subscription-id>' APPLY=true bash ./setup.sh
+APPLY=true bash ./setup.sh
 ```
 
 可覆盖的参数：
@@ -134,7 +133,7 @@ bash ./setup.sh --apply \
     --environment-name 'foundry-on-aks'
 ```
 
-Windows PowerShell 用户仍可使用 [setup.ps1](setup.ps1)，它会在 WSL 中调用 Bash；例如 `.\setup.ps1 -Apply -SubscriptionId '<subscription-id>'`。
+Windows PowerShell 用户仍可使用 [setup.ps1](setup.ps1)，它会在 WSL 中调用 Bash（默认自动使用当前 Azure CLI 订阅）；例如 `.\setup.ps1 -Apply`。
 
 执行顺序：
 

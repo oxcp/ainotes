@@ -84,11 +84,11 @@ The script registers the resource providers, including `Microsoft.KubernetesConf
 
 Run the following commands from this directory in Linux or WSL.
 
-[setup.sh](setup.sh) uses **explicit argument > environment variable > built-in default**. Unset or empty environment variables fall back to the defaults below. Subscription ID has no default and is required only when applying. These are process environment variables, not values automatically loaded from an azd `.env` file.
+[setup.sh](setup.sh) uses **explicit argument > environment variable > built-in default**. Unset or empty environment variables fall back to the defaults below. Subscription ID defaults to the current Azure CLI subscription (resolved via `az account show`), so you do not need to set `AZURE_SUBSCRIPTION_ID`; pass `--subscription-id` only if you want to target a different subscription. These are process environment variables, not values automatically loaded from an azd `.env` file.
 
 | Bash option | Environment variable | Default |
 | --- | --- | --- |
-| `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | Required when applying |
+| `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | Current Azure CLI subscription |
 | `--resource-group` | `AZURE_RESOURCE_GROUP` | `rg-agenthost-workshop` |
 | `--location` | `AZURE_LOCATION` | `westus3` |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
@@ -105,7 +105,6 @@ The script creates or selects the azd environment, binds the new project, and se
 # Preview without calling Azure.
 bash ./setup.sh
 
-export AZURE_SUBSCRIPTION_ID='<subscription-id>'
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
 export AZURE_LOCATION='westus3'
 bash ./setup.sh --apply
@@ -118,7 +117,7 @@ bash ./setup.sh --help
 Environment-only configuration is also supported:
 
 ```bash
-AZURE_SUBSCRIPTION_ID='<subscription-id>' APPLY=true bash ./setup.sh
+APPLY=true bash ./setup.sh
 ```
 
 Optional overrides:
@@ -134,7 +133,7 @@ bash ./setup.sh --apply \
     --environment-name 'foundry-on-aks'
 ```
 
-For Windows PowerShell users, [setup.ps1](setup.ps1) remains available and delegates to Bash in WSL; for example, `.\setup.ps1 -Apply -SubscriptionId '<subscription-id>'`.
+For Windows PowerShell users, [setup.ps1](setup.ps1) remains available and delegates to Bash in WSL (automatically resolving the current Azure CLI subscription by default); for example, `.\setup.ps1 -Apply`.
 
 Execution order:
 
