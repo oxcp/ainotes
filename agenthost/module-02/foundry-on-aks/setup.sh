@@ -251,15 +251,43 @@ else
             "aksId=$aks_id" "hostingIdentityId=$hosting_identity_id" \
             "workloadIdentityId=$workload_identity_id" "storageAccountId=$storage_account_id" \
         --output none
+    echo "Waiting 15s for newly created Foundry account '$account_name' to settle..."
+    sleep 15
 fi
 
-foundry_deployment="$(az deployment group create \
-    --resource-group "$RESOURCE_GROUP" \
-    --name foundry-aks-project \
-    --template-file "$SCRIPT_DIR/foundry-project.bicep" \
-    --parameters "location=$LOCATION" "accountName=$account_name" "projectName=$project_name" \
-        "acrName=${acr_id##*/}" "acrEndpoint=$acr_endpoint" \
-    --output json)"
+# Retry foundry-aks-project to absorb transient preview RP 500s right after account creation/recreation.
+foundry_deployment=""
+project_url="https://management.azure.com${account_id}/projects/${project_name}?api-version=2026-03-01"
+for attempt in 1 2 3; do
+    if (( attempt > 1 )); then
+        existing_project_state="$(az rest --method get --url "$project_url" \
+            --query properties.provisioningState --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+        if [[ "$existing_project_state" == "Failed" ]]; then
+            echo "Removing failed Foundry project '$project_name' before retry..."
+            az rest --method delete --url "$project_url" --output none 2>/dev/null || true
+            sleep 10
+        fi
+        echo "Retrying foundry-aks-project deployment (attempt ${attempt}/3)..."
+    fi
+
+    if foundry_deployment="$(az deployment group create \
+        --resource-group "$RESOURCE_GROUP" \
+        --name foundry-aks-project \
+        --template-file "$SCRIPT_DIR/foundry-project.bicep" \
+        --parameters "location=$LOCATION" "accountName=$account_name" "projectName=$project_name" \
+            "acrName=${acr_id##*/}" "acrEndpoint=$acr_endpoint" \
+        --output json)"; then
+        break
+    fi
+
+    foundry_deployment=""
+    if (( attempt < 3 )); then
+        echo "foundry-aks-project deployment failed (attempt ${attempt}/3); waiting 20s before retry..." >&2
+        sleep 20
+    fi
+done
+[[ -n "$foundry_deployment" ]] || fail "Deployment 'foundry-aks-project' failed after 3 attempts."
+
 project_id="$(jq -er '.properties.outputs.projectId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
 project_principal_id="$(jq -er '.properties.outputs.projectPrincipalId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
 

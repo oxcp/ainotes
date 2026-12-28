@@ -198,9 +198,11 @@ APPLY=true bash ./setup.sh
 - 独立的 Foundry 账户和项目
 - Hosting Identity 和 Workload Identity
 - 存储账号以及访问存储账号所需的private link
+
 ![module-02-faks-infra-deploy-resources](../../pic/module-02-faks-infra-deploy-resources.png)
 
 2. 在APIM 中，新添加了 API。新的 API 与 module-01 中添加的 API，使用不同的 Base URL，并指向不同的后端 Foundry project：
+
 ![module-02-faks-infra-deploy-apim-api](../../pic/module-02-faks-infra-deploy-apim-api.png)
 
 3. 同时为新的 API 添加了对应的 Backend：
