@@ -323,15 +323,72 @@ if [[ "$APPLY" == "false" ]]; then
   exit 0
 fi
 
-# ── Step 1: Delete Foundry account and verify ─────────────────────────────────
+# ── Step 1: Delete nested Foundry projects, then Foundry account ──────────────
 echo ""
-echo "==> [1/6] Deleting Foundry account"
+echo "==> [1/6] Deleting Foundry projects and account"
 if [[ -n "$ACCOUNT" ]]; then
   if az cognitiveservices account show \
       --subscription "$SUB" \
       --resource-group "$RG" \
       --name "$ACCOUNT" \
       --output none 2>/dev/null; then
+    account_id="/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.CognitiveServices/accounts/${ACCOUNT}"
+
+    # ARM blocks account deletion while nested Foundry projects exist.
+    projects_json="$(az rest \
+      --method get \
+      --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
+      --output json 2>/dev/null || echo '{"value":[]}')"
+    mapfile -t project_ids < <(jq -r '.value[]?.id // empty' <<< "$projects_json")
+
+    for project_id in "${project_ids[@]}"; do
+      project_name="${project_id##*/}"
+
+      # Remove project connections first if any exist.
+      connections_json="$(az rest \
+        --method get \
+        --url "https://management.azure.com${project_id}/connections?api-version=2025-04-01-preview" \
+        --output json 2>/dev/null || echo '{"value":[]}')"
+      mapfile -t connection_ids < <(jq -r '.value[]?.id // empty' <<< "$connections_json")
+
+      for conn_id in "${connection_ids[@]}"; do
+        conn_name="${conn_id##*/}"
+        echo "    Deleting project connection '${project_name}/${conn_name}'..."
+        az rest \
+          --method delete \
+          --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
+          --output none
+      done
+
+      echo "    Deleting Foundry project '${project_name}'..."
+      az rest \
+        --method delete \
+        --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
+        --output none
+    done
+
+    if (( ${#project_ids[@]} > 0 )); then
+      echo "    Waiting for Foundry projects to finish deleting..."
+      project_deleted=false
+      for (( attempt = 1; attempt <= 60; attempt++ )); do
+        remaining_json="$(az rest \
+          --method get \
+          --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
+          --output json 2>/dev/null || echo '{"value":[]}')"
+        remaining_count="$(jq -r '.value | length' <<< "$remaining_json")"
+        if [[ "$remaining_count" == "0" ]]; then
+          project_deleted=true
+          break
+        fi
+        echo "    Waiting for ${remaining_count} project(s) to delete (${attempt}/60)..."
+        sleep 5
+      done
+      if [[ "$project_deleted" != "true" ]]; then
+        fail "Timed out waiting for nested Foundry projects under '$ACCOUNT' to delete."
+      fi
+    fi
+
+    echo "    Deleting Foundry account '$ACCOUNT'..."
     az cognitiveservices account delete \
       --subscription "$SUB" \
       --resource-group "$RG" \
