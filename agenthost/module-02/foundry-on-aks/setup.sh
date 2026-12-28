@@ -322,14 +322,7 @@ azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT "$acr_endpoint"
 azd env set AI_MODEL_DEPLOYMENT_NAME "gpt-5.4-mini"
 azd env set APIM_GATEWAY_URL "$gateway_url"
 
-# azure.ai.agents rejects service paths containing '..'; stage the shared agent source locally.
-shared_agent_src="$SCRIPT_DIR/../agent-src"
-[[ -d "$shared_agent_src" ]] || fail "Shared agent source directory not found: $shared_agent_src."
-rm -rf "$SCRIPT_DIR/agent-src"
-cp -r "$shared_agent_src" "$SCRIPT_DIR/agent-src"
-rm -rf "$SCRIPT_DIR/agent-src/__pycache__"
-
-azd deploy --no-prompt
-
-echo "Deployment completed. Agent model calls use $gateway_url."
-echo 'RBAC propagation can take several minutes before agent invocation succeeds.'
+echo "Infrastructure provisioning and azd environment configuration completed."
+echo "Configured APIM gateway URL: $gateway_url"
+echo "Next step: stage ../agent-src to ./agent-src and run 'azd deploy --no-prompt' (see the 'Deploy the agent' section in README)."
+echo 'RBAC propagation can take several minutes before agent deployment or invocation succeeds.'

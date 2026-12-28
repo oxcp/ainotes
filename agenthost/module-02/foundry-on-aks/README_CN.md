@@ -1,10 +1,28 @@
 # 模块 2 - 方案 2：Foundry 托管智能体（托管于 AKS）
 
-[中文](README_CN.md) | [English](README.md)
+> 🌐 语言 / Language: [English](README.md) | **中文**
 
-复用 module-01 的共享资源和 `../agent-src` 中的 Agent 源码，创建 Foundry BYO-AKS 环境。Foundry 账户和项目独立于 module-01 的账户与项目。
+[⬆ 返回模块 2 主页](../README_CN.md)
 
-> **预览 / 费用：** 自有 AKS 托管 Foundry Agent 目前为预览功能。使用 `--apply` 或 `APPLY=true` 会创建收费资源、模型部署和 Agent。
+## 概述
+
+本指南练习如何在**用户管理的 Azure Kubernetes Service (AKS)** 上运行 **Microsoft Foundry 托管智能体（BYO-AKS）**。智能体运行在专用的 Azure Linux `KataVmIsolation` 微型 VM 沙箱节点池中，而智能体的版本、终结点、身份与生命周期仍由 Microsoft Foundry 统一管理。
+
+资源要求：
+- 复用 module-01 的共享资源（VNet、UAMI、ACR、Blob 专用 DNS 区域与 APIM）
+- 创建本模块独立的Foundry 账户和项目、AKS 集群、存储账号，及所需的托管标识、私有访问链接、网络安全组等
+- 复用 module-02 的 Agent 源代码（`../agent-src` 中的 Agent 源码）
+
+> [!note]
+> **预览：** 自有 AKS 托管 Foundry Agent 目前为预览功能。使用 `--apply` / `-Apply` 或 `APPLY=true` 会创建收费资源、模型部署和 Agent。
+
+## 学习目标
+
+- 配置具备 Azure Linux `KataVmIsolation` 沙箱节点池的 AKS 集群、基于 Private Link 的专用会话快照存储以及最小权限托管身份
+- 创建绑定到自有 AKS 的独立 Microsoft Foundry 账户与项目，并配置通过共享 APIM（`/foundry-aks`）的网关路由
+- 使用 `azd` 独立部署托管智能体（运行于 BYO-AKS），并完成 AKS 沙箱节点检查、`azd ai agent doctor` 诊断及多轮会话调用验证
+
+---
 
 ## 架构与默认值
 
@@ -24,26 +42,36 @@
 | APIM | module-01 已有 APIM；新增 API `/foundry-aks` 和指向新项目的 backend；不改变 module-01 的 `/foundry` API |
 | 遥测 | 本模块不创建 Application Insights |
 
-资源名称统一采用 module-01 的 `deploymentSN`（`<SN>`）后缀（`aks-foundry-aks-<SN>`、`foundry-aks-<SN>`、`id-foundry-aks-hosting-<SN>`、`id-foundry-aks-snapshots-<SN>`、`stfaks<SN>`、`pe-stfaks<SN>-blob`），与研讨会其他模块保持一致。AKS 还会创建独立的节点资源组。重复运行时保持订阅、资源组、区域和 azd 环境不变。脚本会复用本模块的集群与沙箱池，并验证关键设置，但不会升级已有节点池。不要指向其他用途的资源，也不要挪用已有 azd 环境。版本和 VM 默认值遵循当前 Foundry 先决条件；仍须确认区域 SKU 容量、配额和预览访问权限。
+> [!note]
+> - 资源名称统一采用 module-01 的 `deploymentSN`（`<SN>`）后缀（`aks-foundry-aks-<SN>`、`foundry-aks-<SN>`、`id-foundry-aks-hosting-<SN>`、`id-foundry-aks-snapshots-<SN>`、`stfaks<SN>`、`pe-stfaks<SN>-blob`），与研讨会其他模块保持一致。
+> - AKS 还会创建独立的节点资源组。
+> - 重复运行时保持订阅、资源组、区域和 azd 环境不变。脚本会复用本模块的集群与沙箱池，并验证关键设置，但不会升级已有节点池。
+> - **仍须确认区域 SKU 容量、配额和预览访问权限。**
 
-### 身份边界
+## 权限和身份配置
 
 | 身份 | 角色 / 范围 |
 | --- | --- |
 | AKS 控制平面 UAMI | 复用 module-01 UAMI；在 `foundry-aks-subnet` 上获得 Network Contributor |
-| 托管管理 UAMI | AKS 上的 Reader、Kubernetes Extension Contributor；快照工作负载 UAMI 上的 Managed Identity Federated Identity Credential Contributor |
-| 快照工作负载 UAMI | 快照存储账户上的 Storage Blob Data Contributor |
+| 托管管理 UAMI（Hosting Identity） | AKS 上的 Reader、Kubernetes Extension Contributor；快照工作负载 UAMI 上的 Managed Identity Federated Identity Credential Contributor |
+| 快照工作负载 UAMI（Workload Identity） | 快照存储账户上的 Storage Blob Data Contributor |
 | AKS kubelet 身份 | 共享 ACR 上的 AcrPull |
 | 项目身份 | 共享 ACR 上的 AcrPull |
 | 部署者 | 项目上的 Foundry Project Manager；ACR 上的 AcrPush 和 Container Registry Tasks Contributor；AKS 上的 Azure Kubernetes Service RBAC Cluster Admin |
 | Agent 实例身份 | 向 APIM 发送 Entra 令牌；本脚本不为其分配账户级模型角色 |
 | APIM 系统分配身份 | 新 Foundry 账户上的 Cognitive Services OpenAI User 和 Foundry User |
 
-Foundry 安装并维护扩展与联合身份凭据。不要手动创建快照服务账户，也不要修改 Foundry 管理的 Kubernetes 资源。快照身份**不是**业务应用或 Agent 身份。
+> [!note]
+> - Foundry 安装并维护扩展与联合身份凭据。
+> - 不要手动创建快照服务账户，也不要修改 Foundry 管理的 Kubernetes 资源。
+> - 快照身份**不是**业务应用或 Agent 身份。
 
 ## 先决条件
 
-- Linux/WSL Bash 4+ 与 `jq` 1.6+；Azure CLI **2.80.0+**、Azure Developer CLI **1.41.0+**、Git；通过 `az bicep` 使用 Bicep。Windows 上的 PowerShell 7 入口通过 WSL 执行同一 Bash 脚本；请在 WSL 内安装工具并登录。
+> [!CAUTION]
+> 请从本模块目录 `module-02/foundry-on-aks/` 下，运行本 README 中的命令。
+
+- Linux/WSL Bash 4+ 与 `jq` 1.6+、Azure CLI **2.80.0+**、Azure Developer CLI **1.41.0+**、Git；通过 `az bicep` 使用 Bicep。
 - 部署后检查需要 `kubectl` 和 Azure `kubelogin`。
 - 订阅级 **Owner**，或 **Contributor + Role Based Access Control Administrator**，并具有注册资源提供程序的权限。
 - 已在目标订阅和资源组部署 module-01，保留原始 `deploymentSN` 标签并使用默认资源名称。本模块复用其 VNet、UAMI、ACR、Blob DNS 区域和 APIM。
@@ -51,26 +79,50 @@ Foundry 安装并维护扩展与联合身份凭据。不要手动创建快照服
 - 两个节点池所需的区域 VM 配额，以及 `gpt-5.4-mini` GlobalStandard capacity 50 的模型配额。确认所选区域支持该 Kubernetes 版本和模型。
 - `az` 和 `azd` 使用同一 Entra 租户中的同一身份登录；脚本会为 Azure CLI 显式选择指定订阅。服务主体登录时设置 `AZURE_DEPLOYER_OBJECT_ID` 和 `AZURE_DEPLOYER_PRINCIPAL_TYPE=ServicePrincipal`。
 
-如果已有 module-01 部署缺少 `foundry-aks-subnet`，先检查 VNet，确认 `10.40.4.0/22` 与现有子网或其他网络不重叠，再仅添加缺失子网：
+> [!note]
+> - 本模块采用 GA 的 `KataVmIsolation` 运行时，**不需要额外注册 AKS 预览 feature**。
+> - `KataVMIsolationV2Preview` 仅用于可选的 v2 运行时，本模块不启用、也不依赖它。
 
+执行子网检查：
 ```bash
 RESOURCE_GROUP='rg-agenthost-workshop'
 SN="$(az group show --name "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv)"
 az network vnet subnet list --resource-group "$RESOURCE_GROUP" --vnet-name "sboxvnet-$SN" --output table
+```
+应该看到输出：
+```text
+AddressPrefix    Name                 PrivateEndpointNetworkPolicies    PrivateLinkServiceNetworkPolicies    ProvisioningState    ResourceGroup          Purpose
+---------------  -------------------  --------------------------------  -----------------------------------  -------------------  ---------------------  ----------------
+10.40.16.0/20    aks-subnet           Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+10.40.32.0/23    aca-subnet           Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+10.40.1.0/24     private-link-subnet  Disabled                          Enabled                              Succeeded            rg-agenthost-workshop  PrivateEndpoints
+10.40.4.0/22     foundry-aks-subnet   Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+```
+
+如果子网 `foundry-aks-subnet`（10.40.4.0/22）已存在，则跳过此步骤，继续[部署基础设施](#部署基础设施)。<details>
+<summary>如果还没有子网 `foundry-aks-subnet`，请展开此处说明并修复</summary>
+
+先检查 VNet，确认 `10.40.4.0/22` 与现有子网或其他网络不重叠，再仅添加缺失子网：
+
+```bash
+RESOURCE_GROUP='rg-agenthost-workshop'
+SN="$(az group show --name "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv)"
+
 az network vnet subnet create \
     --resource-group "$RESOURCE_GROUP" \
     --vnet-name "sboxvnet-$SN" \
     --name foundry-aks-subnet \
     --address-prefixes 10.40.4.0/22
-```
 
-新部署的 module-01 已包含此子网。不要重建共享 VNet 或资源组。
+# 再次检查子网 foundry-aks-subnet 就绪状态
+az network vnet subnet list --resource-group "$RESOURCE_GROUP" --vnet-name "sboxvnet-$SN" --output table
+```
+</details>
 
 在 Linux/WSL Bash 中执行一次：
 
 ```bash
-az login
-azd auth login
+azd auth login --use-device-code
 az extension add --name aks-preview --upgrade
 azd extension install microsoft.foundry --source azd
 azd extension install azure.ai.agents
@@ -78,13 +130,44 @@ az extension show --name aks-preview --output table
 azd extension list
 ```
 
-脚本在部署前注册资源提供程序，包括 `Microsoft.KubernetesConfiguration`。本模块采用 GA 的 `KataVmIsolation` 运行时，**不需要额外注册 AKS 预览 feature**。`KataVMIsolationV2Preview` 仅用于可选的 v2 运行时，本模块不启用、也不依赖它。不要照搬旧版沙箱教程中已经过时的预览开关。
+## 部署基础设施
 
-## 部署
+在 Linux 或 WSL 中，运行以下命令完成基础设施预配与 `azd` 环境初始化：
 
-在 Linux 或 WSL 中进入本目录，运行以下命令。
+```bash
+# 仅预览，不调用 Azure。
+bash ./setup.sh
 
-[setup.sh](setup.sh) 采用 **显式输入参数 > 环境变量 > 内置默认值**。环境变量未设置或为空时使用下表默认值。订阅 ID 默认自动使用当前 Azure CLI 订阅（通过 `az account show` 获取），无需手动设置 `AZURE_SUBSCRIPTION_ID`，如需切换目标订阅再通过 `--subscription-id` 覆盖。这里指进程环境变量，不会自动从 azd 的 `.env` 文件加载参数。
+export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
+export AZURE_LOCATION='westus3'
+bash ./setup.sh --apply
+```
+
+[setup.sh](setup.sh) 采用 **显式输入参数 > 环境变量 > 内置默认值**。例如：
+1. 显式输入参数优先于环境变量，例如：
+```bash
+bash ./setup.sh --no-apply --location westus3
+bash ./setup.sh --help
+```
+完整的可覆盖的参数如下：
+
+```bash
+bash ./setup.sh --apply \
+    --subscription-id '<subscription-id>' \
+    --resource-group 'rg-agenthost-workshop' \
+    --location 'westus3' \
+    --kubernetes-version '1.36.3' \
+    --system-node-vm-size 'Standard_D4ds_v7' \
+    --sandbox-node-vm-size 'Standard_D8ds_v7' \
+    --environment-name 'foundry-on-aks'
+```
+2. 也支持完全通过环境变量配置：
+
+```bash
+APPLY=true bash ./setup.sh
+```
+
+3. 当未输入参数，环境变量也未设置时，`setup.sh` 将使用下表默认值：
 
 | Bash 选项 | 环境变量 | 默认值 |
 | --- | --- | --- |
@@ -99,75 +182,84 @@ azd extension list
 
 `APPLY` 接受 `true` 或 `false`（不区分大小写）。即使 `APPLY=true`，显式传入 `--no-apply` 仍会强制仅预览。没有传入部署开关、也没有设置相应环境变量时，脚本只显示解析后的配置，不调用 Azure。
 
-脚本会创建或选择 azd 环境、绑定新项目，并在部署前设置模型名和专用 APIM URL。本模块在 YAML 中将 `MODEL_ROUTING` 固定为 `gateway`。
+> [!tip]
+> `setup.sh` 完成以下部署动作：
+> - 复用 module-01 中创建的 VNET 和用于 BYO-AKS 节点的子网，创建 AKS，并为当前部署者授予 AKS 上的 Azure Kubernetes Service RBAC Cluster Admin 角色
+> - 部署本模块独立使用的 Foundry 账户、项目、模型部署
+> - 配置所需的工作负载身份（Managed Identity：Hosting Identity，Workload Identity），并赋予所需角色权限
+> - 复用 module-01 创建的 APIM 资源，在其中配置本模块独立使用的 API、Backend，并授予访问 Foundry 模型所需的权限
+> - 创建本模块独立使用的存储账号，以及访问存储账号所需的 private link
+> - 创建 azd 环境，绑定 Foundry 项目并写入后续智能体部署所需的环境变量（包括模型名、专用 APIM URL 和各资源 ID）
+> - 注意 **RBAC 生效可能需要数分钟**
+
+`setup.sh` 执行完成后，检查基础设施部署的状态：
+1. 在资源组中，应看到新添加的为 Foundry BYO-AKS 的资源，包括：
+- AKS 集群，AKS 节点所在子网的网络安全组
+- 独立的 Foundry 账户和项目
+- Hosting Identity 和 Workload Identity
+- 存储账号以及访问存储账号所需的private link
+![module-02-faks-infra-deploy-resources](../../pic/module-02-faks-infra-deploy-resources.png)
+
+2. 在APIM 中，新添加了 API。新的 API 与 module-01 中添加的 API，使用不同的 Base URL，并指向不同的后端 Foundry project：
+![module-02-faks-infra-deploy-apim-api](../../pic/module-02-faks-infra-deploy-apim-api.png)
+
+3. 同时为新的 API 添加了对应的 Backend：
+![module-02-faks-infra-deploy-apim-backend](../../pic/module-02-faks-infra-deploy-apim-backend.png)
+
+> [!tip]
+> - 部署成功后，部署于 Foundry BYO-AKS 的 Agent 到模型的调用路径：Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → 新 Foundry 项目 → 模型
+> - API 策略沿用 module-01：验证租户签发者，然后 APIM 使用系统分配身份向 Foundry 认证。
+
+## 部署智能体
+
+基础设施预配完成后，即可独立部署托管智能体。
+
+> [!tip]
+> - 在执行 `azd deploy` 之前，通常需要先创建并选择 `azd` 环境、使用 `azd ai project add` 绑定 Foundry 项目，并设置相关 `azd` 环境变量，包括：
+>   - `AZURE_SUBSCRIPTION_ID`
+>   - `AZURE_RESOURCE_GROUP`
+>   - `AZURE_LOCATION`
+>   - `AKS_RESOURCE_ID`
+>   - `HOSTING_IDENTITY_RESOURCE_ID`
+>   - `WORKLOAD_IDENTITY_RESOURCE_ID`
+>   - `STORAGE_ACCOUNT_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
+>   - `AI_MODEL_DEPLOYMENT_NAME`
+>   - `APIM_GATEWAY_URL`
+> - **在本次研讨会中，为了简化操作，上一步的 `setup.sh --apply` 已经帮助完成了这些 `azd` 环境与变量的设置**，无需再手动逐项配置。
+> - 本模块在 [azure.yaml](azure.yaml) 中将 `MODEL_ROUTING` 固定为 `gateway`。Agent 必须通过 APIM 网关校验访问模型。
+
+在 Linux 或 WSL 中进入本目录，依次执行以下步骤：
 
 ```bash
-# 仅预览，不调用 Azure。
-bash ./setup.sh
+# 1. 可选：查看 setup.sh 已写入的 azd 环境变量，确认当前环境就绪
+azd env get-values
 
-export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
-export AZURE_LOCATION='westus3'
-bash ./setup.sh --apply
+# 2. 将共享源码 ../agent-src 复制到当前目录
+# azure.ai.agents 不允许服务路径包含 '..'，因此 azure.yaml 指向本地 ./agent-src（已在 .gitignore 中忽略）
+rm -rf ./agent-src
+cp -r ../agent-src ./agent-src
+rm -rf ./agent-src/__pycache__
 
-# 显式输入参数优先于已导出的环境变量。
-bash ./setup.sh --no-apply --location westus3
-bash ./setup.sh --help
+# 3. 通过 azd 构建并部署托管智能体
+azd deploy --no-prompt
 ```
 
-也支持完全通过环境变量配置：
-
-```bash
-APPLY=true bash ./setup.sh
-```
-
-可覆盖的参数：
-
-```bash
-bash ./setup.sh --apply \
-    --subscription-id '<subscription-id>' \
-    --resource-group 'rg-agenthost-workshop' \
-    --location 'westus3' \
-    --kubernetes-version '1.36.3' \
-    --system-node-vm-size 'Standard_D4ds_v7' \
-    --sandbox-node-vm-size 'Standard_D8ds_v7' \
-    --environment-name 'foundry-on-aks'
-```
-
-Windows PowerShell 用户仍可使用 [setup.ps1](setup.ps1)，它会在 WSL 中调用 Bash（默认自动使用当前 Azure CLI 订阅）；例如 `.\setup.ps1 -Apply`。
-
-执行顺序：
-
-1. 检查 module-01 资源组、标签、VNet、子网和区域，注册资源提供程序。
-2. 部署 [resources.bicep](resources.bicep)：复用共享 VNet、集群 UAMI、ACR 和 DNS；新建托管与快照 UAMI、专用快照存储、Blob Private Endpoint，并授予子网范围的网络权限。
-3. 调用 [provision_aks.sh](provision_aks.sh)，传入 `foundry-aks-subnet` 和共享 UAMI，创建 AKS 和沙箱池；重复运行时复用本模块已有集群 / 节点池。要求状态为 `Succeeded`，具备托管标签、身份联合、网络策略，以及不低于 `AKSAzureLinux-V3katagen2-202608.14.0` 的 Azure Linux Kata 节点镜像。
-4. 在 Foundry 接入前部署 [hosting-permissions.bicep](hosting-permissions.bicep)。
-5. 部署 [foundry.bicep](foundry.bicep)，创建带不可变 AKS hosting 配置的账户。若同名账户未成功或配置不一致，脚本停止；配置一致时不会重新部署账户。再部署 [foundry-project.bicep](foundry-project.bicep)，创建模型、项目、项目身份的 ACR 权限和项目 ACR connection。
-6. 部署 [apim-gateway.bicep](apim-gateway.bicep)，新增独立 API/backend，并为共享 APIM 的系统身份授予新账户的推理角色。
-7. 为部署者授权，创建或选择 azd 环境，绑定项目，设置网关 URL 和模型，然后运行 `azd deploy --no-prompt`。RBAC 生效可能需要数分钟。
-
-请求路径为 Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → 新 Foundry 项目 → 模型。API 策略沿用 module-01：验证租户签发者，然后 APIM 使用系统分配身份向 Foundry 认证。**该策略未限制 JWT audience 或调用者身份**，生产环境应收紧验证。它独立于 `../ai-gateway-inbound-policy.xml` 中可选的原生 AI Gateway 策略。
-
-原生命令失败会终止脚本。若 RBAC 传播延迟导致接入失败，等待后使用相同参数重试；不要以删除资源或更换身份来绕过问题。本地 azd 状态保存在已忽略的 `.azure/` 中。
-
-## 网络边界
-
-**本方案不是 Foundry 端到端全私网部署。** 快照访问仅走私网，但 Foundry API、Foundry router 负载均衡器、AKS API 和 ACR 使用公网终结点。此基线不配置 Foundry VNet 注入、ACR Private Link、自定义 NSG、防火墙或默认拒绝出站策略。
-
-- AKS 通过 Blob 专用 DNS 解析并使用 Private Link 访问存储，刻意不依赖存储 trusted-services bypass。
-- 公网 Foundry router 需要允许 `AzureMachineLearning` 或区域服务标记来源的 TCP 443；East US 2 / Sweden Central 改用 `AzureCloud`。检查 router 的 `service.beta.kubernetes.io/azure-allowed-service-tags` 注解，不要在其前方放置终止 TLS 的代理。
-- 必须保留 AKS 标准出站连接。若增加防火墙，须放行 AKS 必需目标、Kubernetes 扩展终结点、MCR、共享 ACR、APIM、Entra、区域系统日志存储、Application Insights 和实际使用的 Foundry / 模型 / 工具终结点。区域系统日志存储终结点见下方官方网络文档。
-- 不得阻断子网内部通信、Azure DNS `168.63.129.16` 或 IMDS `169.254.169.254`。不要对 AKS 控制平面、MCR 和 Entra 登录终结点实施 TLS 检查。
-- 后续若需私网入站，必须在**创建账户时**配置委派给 `Microsoft.App/environments` 的 `/27` 或更大子网以及 Foundry 网络注入。仅添加存储 Private Link 无法实现这一点；先检查官方区域网络限制。
+> **提示：** 
+> - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `azd deploy --no-prompt`。
+> - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与 `azd deploy --no-prompt` 即可，无需重跑 `setup.sh`。
 
 ## Azure 上的验证
 
-基础设施部署成功不代表 Agent 已能调用模型。部署完成后查看 `azd show`，然后将 AKS 凭据写入独立文件，避免覆盖常用 kubeconfig：
+部署完成后查看 `azd show`，然后将 AKS 凭据写入独立文件，避免覆盖常用 kubeconfig：
 
 ```bash
 aks_id="$(azd env get-value AKS_RESOURCE_ID)"
 aks_name="${aks_id##*/}"
 resource_group="$(azd env get-value AZURE_RESOURCE_GROUP)"
 subscription_id="$(azd env get-value AZURE_SUBSCRIPTION_ID)"
+
 export KUBECONFIG="$PWD/.azure/foundry-aks-kubeconfig"
 az aks get-credentials --subscription "$subscription_id" --resource-group "$resource_group" \
     --name "$aks_name" --file "$KUBECONFIG"
@@ -178,13 +270,17 @@ kubectl -n foundry-system get svc foundry-router -o yaml
 kubectl -n foundry-system get pods
 ```
 
-要求沙箱节点 Ready、存在 Kata runtime class、Foundry 系统 Pod 健康且 router 已获得负载均衡 IP。`setup.sh` 已为当前部署者授予 AKS 上的 **Azure Kubernetes Service RBAC Cluster Admin** 角色；若使用其他操作者账号执行检查，需另行授予相应的 AKS Azure RBAC 角色。
+**要求：**
+- 沙箱节点 Ready
+- 存在 Kata runtime class
+- Foundry 系统 Pod 健康且 router 已获得负载均衡 IP
 
-在连接到 VNet 的主机上，确认 `<storage-name>.blob.core.windows.net` 解析到 Blob 终结点的私有 IP，并在 Azure 检查专用终结点连接已批准、DNS 区域组正确。不要通过开启存储公网访问绕过 DNS 或路由故障。
+> [!tip]
+> `setup.sh` 已为当前部署者授予 AKS 上的 **Azure Kubernetes Service RBAC Cluster Admin** 角色；若使用其他操作者账号执行检查，需另行授予相应的 AKS Azure RBAC 角色。
 
 ### 查看 Agent 状态、诊断与调用测试
 
-部署完成后，先检查托管 Agent 状态并运行诊断：
+部署完成后，检查托管 Agent 状态并运行诊断：
 
 ```bash
 # 查看托管 Agent 状态，确认 JSON 输出中包含 instance_identity.principal_id
@@ -194,7 +290,10 @@ azd ai agent show --output json
 azd ai agent doctor
 ```
 
-> **模型访问权限说明：** 本模块默认 `MODEL_ROUTING="gateway"`，Agent 通过 APIM（`/foundry-aks`）调用模型，由 APIM 系统分配身份向新 Foundry 账户认证，因此无需为 `instance_identity.principal_id` 单独分配模型角色。若改为直连 Foundry 模型而非经过 APIM，需按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
+> [!important]
+> **模型访问权限说明：** 
+> - 本模块默认 `MODEL_ROUTING="gateway"`，Agent 通过 APIM（`/foundry-aks`）调用模型，由 APIM 系统分配身份向新 Foundry 账户认证，因此无需为 `instance_identity.principal_id` 单独分配模型角色。
+> - 若改为直连 Foundry 模型而非经过 APIM，需按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
 
 待 RBAC 生效且 `azd ai agent doctor` 无阻塞错误后，发起多轮会话测试并查看日志：
 
@@ -209,7 +308,7 @@ azd ai agent monitor --session-id "<session-id>" --type console --tail 100
 
 第二轮回复应包含 `ORCHID`，证明 Agent 已在 AKS 上运行且 Foundry 会话保留了上下文。同时检查 Agent 日志及 APIM 诊断，确认请求经过 `/foundry-aks` 并到达新项目；仅凭资源部署成功无法证明调用链正常。
 
-## 费用与清理
+## 清理资源
 
 本地检查（不创建 Azure 资源）：
 
@@ -227,10 +326,15 @@ Linux Bash 检查（使用模拟 Azure 命令，不实际部署）：
 bash -n ./setup.sh ./provision_aks.sh ./cleanup.sh
 python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 ```
+> [!important]
+> 资源组和共享资源还供其他模块使用：不要将它们作为本模块清理对象。
 
-AKS、两个 VM 节点池、负载均衡器、快照存储、Private Endpoint、共享 ACR/APIM 和模型使用都会产生费用。请遵循组织批准的删除流程。仅运行 `azd down` **不会**清理 azd 之外创建的资源。资源组和共享资源还供其他模块使用：不要将它们作为本模块清理对象。
-
-如需仅清理本模块专用资源（删除并永久 purge Foundry 账户 `foundry-aks-<SN>`、移除专用 APIM API/backend、删除 AKS 集群 `aks-foundry-aks-<SN>`、删除专用 UAMI `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`、删除 Private Endpoint `pe-stfaks<SN>-blob` 及专用快照存储 `stfaks<SN>`），同时保留 module-01 共享资源：
+`cleanup.sh` 仅清理本模块的专用资源，同时保留 module-01 共享资源。清理的本模块专用资源包括：
+- 删除并永久 purge Foundry 账户 `foundry-aks-<SN>`
+- 移除专用 APIM API/backend
+- 删除 AKS 集群 `aks-foundry-aks-<SN>`
+- 删除专用 UAMI `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`
+- 删除 Private Endpoint `pe-stfaks<SN>-blob` 及专用快照存储 `stfaks<SN>`：
 
 ```bash
 # 仅预览解析出的资源名称，不执行删除。
@@ -240,16 +344,22 @@ bash ./cleanup.sh
 bash ./cleanup.sh --apply
 ```
 
-## 官方参考
+## 本模块中的文件
 
-- [BYO-AKS 快速入门](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=azd)
-- [手动准备托管配套资源](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/manually-prepare-hosted-agent-own-aks-resources?tabs=powershell)
-- [先决条件、版本与身份](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)
-- [网络与防火墙规则](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/byo-aks-network-and-firewall-rules)
-- [功能可用性与区域限制](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks-feature-availability)
-- [AKS Pod 沙箱与可选 v2 feature 注册](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing)
-- [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
-- [AKS Workload Identity / OIDC](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster)
-- [AKS 托管 Entra 集成](https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id)
-- [ACR 复用与构建权限](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/deploy-hosted-agent-private-azure-container-registry)
-- [存储专用终结点](https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints)
+| 文件 | 说明 |
+| --- | --- |
+| `setup.sh` | Linux / WSL 一键基础设施部署与 `azd` 环境配置脚本（校验 module-01 资源、部署 Bicep、调用 `provision_aks.sh`、授予 RBAC 并写入 `azd` 变量） |
+| `provision_aks.sh` | Linux / WSL 下创建或复用 AKS 集群与 Azure Linux `KataVmIsolation` 沙箱节点池的脚本 |
+| `cleanup.sh` | 仅清理本模块专用资源（含永久 purge Foundry 账户）的脚本，保留 module-01 共享资源 |
+| `resources.bicep` | 复用 module-01 共享 VNet、集群 UAMI、ACR 与 DNS，并创建托管/快照 UAMI、专用快照存储及 Blob Private Endpoint |
+| `hosting-permissions.bicep` | 在 Foundry 接入前为托管 UAMI、快照 UAMI 和 AKS kubelet 授予所需的 AKS、存储与 ACR RBAC 角色 |
+| `foundry.bicep` | 创建带不可变 AKS 托管配置（`ManagedCluster`）的独立 Foundry 账户 `foundry-aks-<SN>` |
+| `foundry-project.bicep` | 创建 `gpt-5.4-mini` 模型部署、`agent-project` 项目、项目身份的 ACR 权限及项目 ACR 连接 |
+| `apim-gateway.bicep` | 在共享 APIM 上新增独立 `/foundry-aks` API 与后端，并为 APIM 系统分配身份授予新 Foundry 账户的推理角色 |
+| `azure.yaml` | `azd` 托管智能体清单，定义 `foundry-agent-on-aks` 服务、`gateway` 模型路由与容器资源配置 |
+
+---
+
+[⬆ 返回模块 2 主页](../README_CN.md)
+
+

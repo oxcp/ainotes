@@ -1,10 +1,28 @@
 # Module 2 - Option 2: Foundry Hosted Agent on AKS
 
-[中文](README_CN.md) | [English](README.md)
+> 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
-Create a Foundry BYO-AKS environment using module-01's shared resources and the agent source in `../agent-src`. The Foundry account and project are separate from module-01's account and project.
+[⬆ Back to Module 2](../README.md)
 
-> **Preview / charges:** Foundry hosted agents on customer-managed AKS are in preview. Running with `--apply` or `APPLY=true` creates billable resources, a model deployment and an agent.
+## Overview
+
+This guide walks through how to run a **Microsoft Foundry Hosted Agent on customer-managed Azure Kubernetes Service (BYO-AKS)**. The agent runs in a dedicated Azure Linux `KataVmIsolation` micro-VM sandbox node pool, while agent versions, endpoints, identity, and lifecycle continue to be managed by Microsoft Foundry.
+
+Resource requirements:
+- Reuse module-01's shared resources (VNet, UAMI, ACR, Blob private DNS zone, and APIM)
+- Create this module's dedicated Foundry account and project, AKS cluster, storage account, as well as the required managed identities, Private Link endpoint, and network security group
+- Reuse module-02's agent source code (the agent source in `../agent-src`)
+
+> [!note]
+> **Preview:** Foundry hosted agents on customer-managed AKS are in preview. Running with `--apply` / `-Apply` or `APPLY=true` creates billable resources, a model deployment, and an agent.
+
+## Learning Objectives
+
+- Configure an AKS cluster with an Azure Linux `KataVmIsolation` sandbox node pool, dedicated Private Link snapshot storage, and least-privilege hosting identities
+- Create a separate Microsoft Foundry account and project connected to customer-managed AKS, with gateway routing through the shared APIM (`/foundry-aks`)
+- Deploy the hosted agent (running on BYO-AKS) as a separate `azd` step and validate AKS sandbox nodes, `azd ai agent doctor` diagnostics, and multi-turn session invocation
+
+---
 
 ## Architecture and defaults
 
@@ -24,26 +42,36 @@ Create a Foundry BYO-AKS environment using module-01's shared resources and the 
 | APIM | Existing module-01 APIM; new API `/foundry-aks` and backend point to the new project; module-01's `/foundry` API is unchanged |
 | Telemetry | Application Insights is not created by this module |
 
-Resource names use module-01's `deploymentSN` (`<SN>`) suffix (`aks-foundry-aks-<SN>`, `foundry-aks-<SN>`, `id-foundry-aks-hosting-<SN>`, `id-foundry-aks-snapshots-<SN>`, `stfaks<SN>`, `pe-stfaks<SN>-blob`), consistent with the rest of the workshop. AKS also creates its own node resource group. Keep the same subscription, resource group, location and azd environment on reruns. Reruns reuse this module's cluster and sandbox pool and validate their critical settings; they do not upgrade existing pools. Do not point the module at unrelated resources or repurpose an existing azd environment. Version and VM defaults follow the current Foundry prerequisites; regional SKU capacity, quotas and preview access still need verification.
+> [!note]
+> - Resource names consistently use module-01's `deploymentSN` (`<SN>`) suffix (`aks-foundry-aks-<SN>`, `foundry-aks-<SN>`, `id-foundry-aks-hosting-<SN>`, `id-foundry-aks-snapshots-<SN>`, `stfaks<SN>`, `pe-stfaks<SN>-blob`), matching the rest of the workshop.
+> - AKS also creates its own node resource group.
+> - Keep the same subscription, resource group, location, and azd environment on reruns. The script reuses this module's cluster and sandbox pool and validates their critical settings, but does not upgrade existing node pools.
+> - **You must still verify regional SKU capacity, quotas, and preview access.**
 
-### Identity boundaries
+## Permissions and identity configuration
 
 | Identity | Role / scope |
 | --- | --- |
 | AKS control-plane UAMI | Existing module-01 UAMI; Network Contributor on `foundry-aks-subnet` |
-| Hosting management UAMI | Reader and Kubernetes Extension Contributor on AKS; Managed Identity Federated Identity Credential Contributor on the snapshot workload UAMI |
-| Snapshot workload UAMI | Storage Blob Data Contributor on the snapshot storage account |
+| Hosting management UAMI (Hosting Identity) | Reader and Kubernetes Extension Contributor on AKS; Managed Identity Federated Identity Credential Contributor on the snapshot workload UAMI |
+| Snapshot workload UAMI (Workload Identity) | Storage Blob Data Contributor on the snapshot storage account |
 | AKS kubelet identity | AcrPull on the shared ACR |
 | Project identity | AcrPull on the shared ACR |
 | Deployment principal | Foundry Project Manager on the project; AcrPush and Container Registry Tasks Contributor on ACR; Azure Kubernetes Service RBAC Cluster Admin on AKS |
 | Agent instance identity | Sends an Entra token to APIM; no account-level model role is assigned by this script |
 | APIM system-assigned identity | Cognitive Services OpenAI User and Foundry User on the new Foundry account |
 
-Foundry installs and maintains its extension and federated credentials. Do not manually create snapshot service accounts or alter Foundry-managed Kubernetes resources. The snapshot identity is **not** an application or agent identity.
+> [!note]
+> - Foundry installs and maintains its extension and federated credentials.
+> - Do not manually create snapshot service accounts or alter Foundry-managed Kubernetes resources.
+> - The snapshot identity is **not** an application or agent identity.
 
 ## Prerequisites
 
-- Linux/WSL Bash 4+ with `jq` 1.6+; Azure CLI **2.80.0+**, Azure Developer CLI **1.41.0+**, Git; Bicep available through `az bicep`. On Windows, PowerShell 7 invokes the same Bash script through WSL; install and sign in to the tools inside WSL.
+> [!CAUTION]
+> Run the commands in this README from this module's directory: `module-02/foundry-on-aks/`.
+
+- Linux/WSL Bash 4+ with `jq` 1.6+, Azure CLI **2.80.0+**, Azure Developer CLI **1.41.0+**, Git; Bicep available through `az bicep`.
 - `kubectl` and Azure `kubelogin` for post-provisioning checks.
 - Subscription-level **Owner**, or **Contributor + Role Based Access Control Administrator**, including permission to register resource providers.
 - Module-01 is deployed in the chosen subscription and resource group, with the original `deploymentSN` tag and default resource names. This module reuses its VNet, UAMI, ACR, Blob DNS zone and APIM.
@@ -51,26 +79,50 @@ Foundry installs and maintains its extension and federated credentials. Do not m
 - Sufficient regional VM-family quota and capacity for both node pools and `gpt-5.4-mini` GlobalStandard capacity 50. Verify the Kubernetes version and model are available in the chosen region.
 - Sign in to `az` and `azd` as the same principal in the same Entra tenant. The script explicitly selects the supplied subscription for Azure CLI. For a service principal, set `AZURE_DEPLOYER_OBJECT_ID` and `AZURE_DEPLOYER_PRINCIPAL_TYPE=ServicePrincipal`.
 
-For an existing module-01 deployment without `foundry-aks-subnet`, first inspect the VNet and ensure `10.40.4.0/22` does not overlap an existing subnet or other network. Then add only the missing subnet:
+> [!note]
+> - This module uses the GA `KataVmIsolation` runtime; **no additional AKS preview feature registration is required**.
+> - `KataVMIsolationV2Preview` is only for the optional v2 runtime, which this module neither enables nor requires.
 
+Run the subnet check:
 ```bash
 RESOURCE_GROUP='rg-agenthost-workshop'
 SN="$(az group show --name "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv)"
 az network vnet subnet list --resource-group "$RESOURCE_GROUP" --vnet-name "sboxvnet-$SN" --output table
+```
+You should see output similar to:
+```text
+AddressPrefix    Name                 PrivateEndpointNetworkPolicies    PrivateLinkServiceNetworkPolicies    ProvisioningState    ResourceGroup          Purpose
+---------------  -------------------  --------------------------------  -----------------------------------  -------------------  ---------------------  ----------------
+10.40.16.0/20    aks-subnet           Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+10.40.32.0/23    aca-subnet           Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+10.40.1.0/24     private-link-subnet  Disabled                          Enabled                              Succeeded            rg-agenthost-workshop  PrivateEndpoints
+10.40.4.0/22     foundry-aks-subnet   Disabled                          Enabled                              Succeeded            rg-agenthost-workshop
+```
+
+If the `foundry-aks-subnet` (`10.40.4.0/22`) subnet already exists, skip this step and continue to [Provision infrastructure](#provision-infrastructure).<details>
+<summary>If the `foundry-aks-subnet` subnet does not exist yet, expand here for instructions to add it</summary>
+
+First inspect the VNet and ensure `10.40.4.0/22` does not overlap an existing subnet or other network, then add only the missing subnet:
+
+```bash
+RESOURCE_GROUP='rg-agenthost-workshop'
+SN="$(az group show --name "$RESOURCE_GROUP" --query tags.deploymentSN --output tsv)"
+
 az network vnet subnet create \
     --resource-group "$RESOURCE_GROUP" \
     --vnet-name "sboxvnet-$SN" \
     --name foundry-aks-subnet \
     --address-prefixes 10.40.4.0/22
-```
 
-New module-01 deployments already include this subnet. Do not recreate the shared VNet or resource group.
+# Re-check that foundry-aks-subnet is ready
+az network vnet subnet list --resource-group "$RESOURCE_GROUP" --vnet-name "sboxvnet-$SN" --output table
+```
+</details>
 
 Run once in Linux/WSL Bash:
 
 ```bash
-az login
-azd auth login
+azd auth login --use-device-code
 az extension add --name aks-preview --upgrade
 azd extension install microsoft.foundry --source azd
 azd extension install azure.ai.agents
@@ -78,13 +130,44 @@ az extension show --name aks-preview --output table
 azd extension list
 ```
 
-The script registers the resource providers, including `Microsoft.KubernetesConfiguration`, before provisioning. **No additional AKS feature registration is required for the GA `KataVmIsolation` runtime used here.** `KataVMIsolationV2Preview` is only for the optional v2 runtime, which this module neither enables nor requires. Do not register obsolete preview flags from older sandbox tutorials.
+## Provision infrastructure
 
-## Provision
+Run the following commands in Linux or WSL to provision the infrastructure and initialize the `azd` environment:
 
-Run the following commands from this directory in Linux or WSL.
+```bash
+# Preview without calling Azure.
+bash ./setup.sh
 
-[setup.sh](setup.sh) uses **explicit argument > environment variable > built-in default**. Unset or empty environment variables fall back to the defaults below. Subscription ID defaults to the current Azure CLI subscription (resolved via `az account show`), so you do not need to set `AZURE_SUBSCRIPTION_ID`; pass `--subscription-id` only if you want to target a different subscription. These are process environment variables, not values automatically loaded from an azd `.env` file.
+export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
+export AZURE_LOCATION='westus3'
+bash ./setup.sh --apply
+```
+
+[setup.sh](setup.sh) uses **explicit argument > environment variable > built-in default**. For example:
+1. Explicit arguments take priority over environment variables:
+```bash
+bash ./setup.sh --no-apply --location westus3
+bash ./setup.sh --help
+```
+The full set of overridable arguments is shown below:
+
+```bash
+bash ./setup.sh --apply \
+    --subscription-id '<subscription-id>' \
+    --resource-group 'rg-agenthost-workshop' \
+    --location 'westus3' \
+    --kubernetes-version '1.36.3' \
+    --system-node-vm-size 'Standard_D4ds_v7' \
+    --sandbox-node-vm-size 'Standard_D8ds_v7' \
+    --environment-name 'foundry-on-aks'
+```
+2. Environment-only configuration is also supported:
+
+```bash
+APPLY=true bash ./setup.sh
+```
+
+3. When no arguments are passed and environment variables are unset, `setup.sh` uses the default values below:
 
 | Bash option | Environment variable | Default |
 | --- | --- | --- |
@@ -99,75 +182,84 @@ Run the following commands from this directory in Linux or WSL.
 
 `APPLY` accepts `true` or `false` (case-insensitive). Explicit `--no-apply` forces preview even if `APPLY=true`. With no apply argument or environment setting, the script only prints the configuration and makes no Azure calls.
 
-The script creates or selects the azd environment, binds the new project, and sets the model name and dedicated APIM URL before deploying. `MODEL_ROUTING` is fixed to `gateway` in this module.
+> [!tip]
+> `setup.sh` performs the following provisioning steps:
+> - Reuses the VNet and BYO-AKS node subnet created in module-01, creates the AKS cluster, and assigns **Azure Kubernetes Service RBAC Cluster Admin** on AKS to the current deployer
+> - Deploys a dedicated Foundry account, project, and model deployment for this module
+> - Configures the required managed identities (Hosting Identity and Workload Identity) and assigns the required RBAC roles
+> - Reuses the APIM instance created in module-01, configures a dedicated API and backend for this module, and grants permissions to invoke Foundry models
+> - Creates a dedicated storage account for this module along with the Private Link endpoint needed to access it
+> - Creates/selects the azd environment, binds the Foundry project, and writes the environment variables needed for agent deployment (including model name, dedicated APIM URL, and resource IDs)
+> - Note that **RBAC propagation can take several minutes**
+
+After `setup.sh` finishes, inspect the provisioned infrastructure:
+1. In the resource group, you should see the newly added resources for Foundry BYO-AKS, including:
+- The AKS cluster and the network security group for the AKS node subnet
+- The separate Foundry account and project
+- The Hosting Identity and Workload Identity
+- The storage account and its Private Link endpoint
+![module-02-faks-infra-deploy-resources](../../pic/module-02-faks-infra-deploy-resources.png)
+
+2. In APIM, a new API has been added. Compared to the API added in module-01, this new API uses a different Base URL and points to the separate Foundry project backend:
+![module-02-faks-infra-deploy-apim-api](../../pic/module-02-faks-infra-deploy-apim-api.png)
+
+3. A corresponding Backend has also been added for the new API:
+![module-02-faks-infra-deploy-apim-backend](../../pic/module-02-faks-infra-deploy-apim-backend.png)
+
+> [!tip]
+> - Once deployed, model requests from the agent on Foundry BYO-AKS follow: Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → new Foundry project → model
+> - The API policy follows module-01: it validates the tenant issuer, then APIM authenticates to Foundry using its system-assigned identity.
+
+## Deploy the agent
+
+Once infrastructure provisioning is complete, deploy the hosted agent as a separate step.
+
+> [!tip]
+> - Before running `azd deploy`, you normally need to create/select an `azd` environment, bind the Foundry project with `azd ai project add`, and configure the required `azd` environment variables, including:
+>   - `AZURE_SUBSCRIPTION_ID`
+>   - `AZURE_RESOURCE_GROUP`
+>   - `AZURE_LOCATION`
+>   - `AKS_RESOURCE_ID`
+>   - `HOSTING_IDENTITY_RESOURCE_ID`
+>   - `WORKLOAD_IDENTITY_RESOURCE_ID`
+>   - `STORAGE_ACCOUNT_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
+>   - `AI_MODEL_DEPLOYMENT_NAME`
+>   - `APIM_GATEWAY_URL`
+> - **For convenience in this workshop, `setup.sh --apply` in the previous step has already configured the `azd` environment and all of these variables for you**, so you do not need to set them manually.
+> - This module fixes `MODEL_ROUTING` to `gateway` in [azure.yaml](azure.yaml). The agent must access models through the APIM gateway.
+
+From this directory in Linux or WSL, run:
 
 ```bash
-# Preview without calling Azure.
-bash ./setup.sh
+# 1. Optional: inspect the azd environment variables set by setup.sh
+azd env get-values
 
-export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
-export AZURE_LOCATION='westus3'
-bash ./setup.sh --apply
+# 2. Stage the shared ../agent-src directory locally
+# azure.ai.agents rejects service paths containing '..', so azure.yaml references ./agent-src (git-ignored)
+rm -rf ./agent-src
+cp -r ../agent-src ./agent-src
+rm -rf ./agent-src/__pycache__
 
-# Explicit arguments take priority over the exported values.
-bash ./setup.sh --no-apply --location westus3
-bash ./setup.sh --help
+# 3. Build and deploy the hosted agent with azd
+azd deploy --no-prompt
 ```
 
-Environment-only configuration is also supported:
-
-```bash
-APPLY=true bash ./setup.sh
-```
-
-Optional overrides:
-
-```bash
-bash ./setup.sh --apply \
-    --subscription-id '<subscription-id>' \
-    --resource-group 'rg-agenthost-workshop' \
-    --location 'westus3' \
-    --kubernetes-version '1.36.3' \
-    --system-node-vm-size 'Standard_D4ds_v7' \
-    --sandbox-node-vm-size 'Standard_D8ds_v7' \
-    --environment-name 'foundry-on-aks'
-```
-
-For Windows PowerShell users, [setup.ps1](setup.ps1) remains available and delegates to Bash in WSL (automatically resolving the current Azure CLI subscription by default); for example, `.\setup.ps1 -Apply`.
-
-Execution order:
-
-1. Verify the module-01 resource group, tag, VNet, subnet and region; register providers.
-2. Deploy [resources.bicep](resources.bicep): reuse the shared VNet, cluster UAMI, ACR and DNS; create hosting and snapshot UAMIs, dedicated snapshot storage, Blob Private Endpoint and subnet-scoped network permission.
-3. Invoke [provision_aks.sh](provision_aks.sh) with `foundry-aks-subnet` and the shared UAMI. Reuse an existing module-owned cluster / pool on reruns. Require `Succeeded`, the hosting label, federation, network policy and Azure Linux Kata node image `AKSAzureLinux-V3katagen2-202608.14.0` or later.
-4. Deploy [hosting-permissions.bicep](hosting-permissions.bicep) before Foundry onboarding.
-5. Deploy [foundry.bicep](foundry.bicep) to create the account with immutable AKS hosting configuration. An existing account must already be `Succeeded` and have the same hosting configuration, or the script stops; it is not redeployed. Deploy [foundry-project.bicep](foundry-project.bicep) for the model, project, project identity's ACR role and project ACR connection.
-6. Deploy [apim-gateway.bicep](apim-gateway.bicep): add the separate API/backend and grant the shared APIM's system identity inference roles on the new account.
-7. Grant deployer permissions, create/select the azd environment, bind the project, set the gateway URL and model, and run `azd deploy --no-prompt`. RBAC can take several minutes to propagate.
-
-The request path is Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → new Foundry project → model. The API policy follows module-01: it validates the tenant issuer, then APIM authenticates to Foundry with its system-assigned identity. **It does not constrain the JWT audience or caller identity**; tighten those checks before production. It is separate from the optional native AI Gateway policy in `../ai-gateway-inbound-policy.xml`.
-
-Native-command failures stop the script. If RBAC propagation delays cause onboarding to fail, wait and rerun with the same arguments; do not delete resources or switch identities as a workaround. Local azd state stays in ignored `.azure/`.
-
-## Networking boundary
-
-**This is not an end-to-end private Foundry deployment.** Snapshot access is private-only, but Foundry API access, the Foundry router load balancer, AKS API access and ACR use public endpoints. This baseline does not configure Foundry VNet injection, ACR Private Link, custom NSGs, a firewall or deny-by-default egress.
-
-- AKS-to-storage resolves through the Blob private DNS zone and stays on Private Link. Storage trusted-services bypass is deliberately not used.
-- For the public Foundry router, allow TCP 443 from `AzureMachineLearning` (or its regional service tag); East US 2 / Sweden Central use `AzureCloud` instead. Inspect the router's `service.beta.kubernetes.io/azure-allowed-service-tags` annotation; do not place a TLS-terminating proxy in front.
-- Standard AKS outbound connectivity must remain available. If adding a firewall, allow the AKS-required destinations, Kubernetes extension endpoints, MCR, the shared ACR, APIM, Entra endpoints, regional system-log storage, Application Insights and required Foundry / model / tool endpoints. Check the regional system-log storage endpoint in the official network guide below.
-- Do not block intra-subnet communication, Azure DNS `168.63.129.16`, or IMDS `169.254.169.254`. Do not TLS-inspect AKS control-plane, MCR or Entra sign-in endpoints.
-- A future private-ingress deployment must configure a `/27` or larger subnet delegated to `Microsoft.App/environments` and Foundry network injection **at account creation time**. It is not achieved by merely adding storage Private Link. Review the documented regional networking limitations first.
+> **Tip:**
+> - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `azd deploy --no-prompt`.
+> - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun `azd deploy --no-prompt` without re-running `setup.sh`.
 
 ## Validate in Azure
 
-Provisioning success alone does not establish that an agent can invoke a model. After provisioning, inspect `azd show`, then get AKS credentials into a dedicated file (avoid replacing your normal kubeconfig):
+After deployment, inspect `azd show`, then get AKS credentials into a dedicated file (avoid replacing your normal kubeconfig):
 
 ```bash
 aks_id="$(azd env get-value AKS_RESOURCE_ID)"
 aks_name="${aks_id##*/}"
 resource_group="$(azd env get-value AZURE_RESOURCE_GROUP)"
 subscription_id="$(azd env get-value AZURE_SUBSCRIPTION_ID)"
+
 export KUBECONFIG="$PWD/.azure/foundry-aks-kubeconfig"
 az aks get-credentials --subscription "$subscription_id" --resource-group "$resource_group" \
     --name "$aks_name" --file "$KUBECONFIG"
@@ -178,13 +270,17 @@ kubectl -n foundry-system get svc foundry-router -o yaml
 kubectl -n foundry-system get pods
 ```
 
-Require Ready sandbox nodes, the Kata runtime class, healthy Foundry system pods and an assigned router load balancer IP. `setup.sh` assigns **Azure Kubernetes Service RBAC Cluster Admin** on the AKS cluster to the deployment principal; other operators need an appropriate AKS Azure RBAC role to run these checks.
+**Requirements:**
+- Ready sandbox nodes
+- The Kata runtime class exists
+- Healthy Foundry system pods and an assigned router load balancer IP
 
-From a VNet-connected host, confirm `<storage-name>.blob.core.windows.net` resolves to the Blob endpoint's private IP. Inspect the private endpoint connection approval and DNS zone group in Azure. Do not enable storage public access to bypass DNS or routing failures.
+> [!tip]
+> `setup.sh` assigns **Azure Kubernetes Service RBAC Cluster Admin** on the AKS cluster to the current deployer; other operators need an appropriate AKS Azure RBAC role to run these checks.
 
 ### Check agent status, diagnostics, and invoke test
 
-After provisioning, inspect the hosted-agent status and run diagnostics:
+After deployment, inspect the hosted-agent status and run diagnostics:
 
 ```bash
 # Check hosted-agent status and confirm the JSON output includes instance_identity.principal_id
@@ -194,7 +290,10 @@ azd ai agent show --output json
 azd ai agent doctor
 ```
 
-> **Model access note:** This module defaults to `MODEL_ROUTING="gateway"`, so the agent calls models through APIM (`/foundry-aks`) and APIM authenticates to the new Foundry account with its system-assigned identity; you do not need to assign a model role to `instance_identity.principal_id`. If you switch to direct Foundry calls instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
+> [!important]
+> **Model access note:**
+> - This module defaults to `MODEL_ROUTING="gateway"`, so the agent calls models through APIM (`/foundry-aks`) and APIM authenticates to the new Foundry account with its system-assigned identity; you do not need to assign a model role to `instance_identity.principal_id`.
+> - If you switch to direct Foundry calls instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
 
 Once RBAC has propagated and `azd ai agent doctor` reports no blocking failures, run a multi-turn invocation test and inspect the logs:
 
@@ -209,7 +308,7 @@ azd ai agent monitor --session-id "<session-id>" --type console --tail 100
 
 The second reply should include `ORCHID`, confirming that the agent is running on AKS and that the Foundry session preserved conversation context. Also check the agent logs and APIM diagnostics to confirm the request used `/foundry-aks` and reached the new project; provisioning success alone does not prove this.
 
-## Costs and cleanup
+## Clean up resources
 
 Local checks (no Azure resources created):
 
@@ -227,10 +326,15 @@ Linux Bash checks (mocked Azure commands, no deployment):
 bash -n ./setup.sh ./provision_aks.sh ./cleanup.sh
 python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 ```
+> [!important]
+> The resource group and shared resources also serve other modules: do not delete them as module cleanup.
 
-AKS, both VM pools, load balancers, snapshot storage, Private Endpoint, shared ACR/APIM and model use incur charges. Use your organization's approved deletion process. `azd down` alone does **not** clean up resources created outside azd. The resource group and shared resources also serve other modules: do not delete them as module cleanup.
-
-To remove only this module's dedicated resources (Foundry account `foundry-aks-<SN>` delete + permanent purge, dedicated APIM API/backend, AKS cluster `aks-foundry-aks-<SN>`, UAMIs `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`, Private Endpoint `pe-stfaks<SN>-blob`, and dedicated snapshot storage `stfaks<SN>`) while preserving module-01's shared resources:
+`cleanup.sh` removes only this module's dedicated resources while preserving module-01's shared resources. The dedicated resources removed include:
+- Deleting and permanently purging the Foundry account `foundry-aks-<SN>`
+- Removing the dedicated APIM API/backend
+- Deleting the AKS cluster `aks-foundry-aks-<SN>`
+- Deleting the dedicated UAMIs `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`
+- Deleting the Private Endpoint `pe-stfaks<SN>-blob` and dedicated snapshot storage `stfaks<SN>`:
 
 ```bash
 # Preview resolved resources without deleting anything.
@@ -240,16 +344,21 @@ bash ./cleanup.sh
 bash ./cleanup.sh --apply
 ```
 
-## Official references
+## Files in This Module
 
-- [BYO-AKS quickstart](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks?tabs=azd)
-- [Manually prepared hosting resources](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/manually-prepare-hosted-agent-own-aks-resources?tabs=powershell)
-- [Prerequisites, versions and identities](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)
-- [Network and firewall rules](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/byo-aks-network-and-firewall-rules)
-- [Feature availability and regional limitations](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks-feature-availability)
-- [AKS Pod sandboxing and optional v2 feature registration](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing)
-- [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
-- [AKS Workload Identity / OIDC](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster)
-- [AKS managed Entra integration](https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id)
-- [ACR reuse and build permissions](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/deploy-hosted-agent-private-azure-container-registry)
-- [Storage Private Endpoints](https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints)
+| File | Description |
+| --- | --- |
+| `setup.sh` | One-step Linux / WSL infrastructure provisioning and `azd` environment setup script (verifies module-01 resources, deploys Bicep templates, invokes `provision_aks.sh`, assigns RBAC, and sets `azd` variables) |
+| `provision_aks.sh` | Linux / WSL script to create or reuse the AKS cluster and Azure Linux `KataVmIsolation` sandbox node pool |
+| `cleanup.sh` | Cleanup script that removes only this module's dedicated resources (including permanent Foundry account purge) while preserving module-01 shared resources |
+| `resources.bicep` | Reuses module-01 shared VNet, cluster UAMI, ACR, and DNS; creates hosting/snapshot UAMIs, dedicated snapshot storage, and the Blob Private Endpoint |
+| `hosting-permissions.bicep` | Assigns required AKS, storage, and ACR RBAC roles to the hosting UAMI, snapshot UAMI, and AKS kubelet identity before Foundry onboarding |
+| `foundry.bicep` | Creates the separate Foundry account `foundry-aks-<SN>` with immutable AKS hosting configuration (`ManagedCluster`) |
+| `foundry-project.bicep` | Creates the `gpt-5.4-mini` model deployment, `agent-project`, project identity ACR role, and project ACR connection |
+| `apim-gateway.bicep` | Adds the dedicated `/foundry-aks` API and backend on the shared APIM instance and grants APIM's system-assigned identity inference roles on the new Foundry account |
+| `azure.yaml` | `azd` hosted-agent manifest defining the `foundry-agent-on-aks` service, `gateway` model routing, and container resource settings |
+
+---
+
+[⬆ Back to Module 2](../README.md)
+
