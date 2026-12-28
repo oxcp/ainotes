@@ -388,11 +388,51 @@ if [[ -n "$ACCOUNT" ]]; then
       fi
     fi
 
+    # Wait for the parent Foundry account to reach a terminal provisioning state
+    # before deleting it (deleting nested projects briefly leaves the account updating).
+    account_ready=false
+    for (( attempt = 1; attempt <= 60; attempt++ )); do
+      account_state="$(az cognitiveservices account show \
+        --subscription "$SUB" \
+        --resource-group "$RG" \
+        --name "$ACCOUNT" \
+        --query properties.provisioningState \
+        --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+      if [[ -z "$account_state" ]]; then
+        account_ready=true
+        break
+      fi
+      case "$account_state" in
+        Succeeded|Failed|Canceled)
+          account_ready=true
+          break
+          ;;
+      esac
+      echo "    Waiting for Foundry account '$ACCOUNT' state to become terminal (current: ${account_state}, ${attempt}/60)..."
+      sleep 5
+    done
+    if [[ "$account_ready" != "true" ]]; then
+      fail "Timed out waiting for Foundry account '$ACCOUNT' to reach a terminal provisioning state."
+    fi
+
     echo "    Deleting Foundry account '$ACCOUNT'..."
-    az cognitiveservices account delete \
-      --subscription "$SUB" \
-      --resource-group "$RG" \
-      --name "$ACCOUNT"
+    delete_succeeded=false
+    for (( attempt = 1; attempt <= 5; attempt++ )); do
+      if az cognitiveservices account delete \
+          --subscription "$SUB" \
+          --resource-group "$RG" \
+          --name "$ACCOUNT"; then
+        delete_succeeded=true
+        break
+      fi
+      if (( attempt < 5 )); then
+        echo "    Foundry account delete attempt ${attempt}/5 failed (retrying in 10s)..."
+        sleep 10
+      fi
+    done
+    if [[ "$delete_succeeded" != "true" ]]; then
+      fail "Failed to delete Foundry account '$ACCOUNT' after 5 attempts."
+    fi
   else
     echo "    Foundry account '$ACCOUNT' is not active in '$RG' (already deleted or never created)."
   fi
