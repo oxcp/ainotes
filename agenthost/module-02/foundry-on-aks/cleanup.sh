@@ -339,10 +339,27 @@ if [[ -n "$ACCOUNT" ]]; then
       --method get \
       --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
       --output json 2>/dev/null || echo '{"value":[]}')"
-    mapfile -t project_ids < <(jq -r '.value[]?.id // empty' <<< "$projects_json")
+    mapfile -t project_entries < <(jq -r '.value[]? | [(.id // ""), (.identity.principalId // "")] | @tsv' <<< "$projects_json")
 
-    for project_id in "${project_ids[@]}"; do
+    acr_id=""
+    if [[ -n "$deployment_sn" ]]; then
+      acr_id="/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.ContainerRegistry/registries/acragenthost${deployment_sn}"
+    fi
+
+    for entry in "${project_entries[@]}"; do
+      IFS=$'\t' read -r project_id project_principal_id <<< "$entry"
+      [[ -n "$project_id" ]] || continue
       project_name="${project_id##*/}"
+
+      # Remove the project's AcrPull role assignment on the shared ACR to avoid orphaned RBAC entries.
+      if [[ -n "$project_principal_id" && -n "$acr_id" ]]; then
+        echo "    Removing AcrPull role assignment for project '${project_name}' on shared ACR..."
+        az role assignment delete \
+          --assignee "$project_principal_id" \
+          --role 7f951dda-4ed3-4680-a7ca-43fe172d538d \
+          --scope "$acr_id" \
+          --output none 2>/dev/null || true
+      fi
 
       # Remove project connections first if any exist.
       connections_json="$(az rest \
@@ -367,7 +384,7 @@ if [[ -n "$ACCOUNT" ]]; then
         --output none
     done
 
-    if (( ${#project_ids[@]} > 0 )); then
+    if (( ${#project_entries[@]} > 0 )); then
       echo "    Waiting for Foundry projects to finish deleting..."
       project_deleted=false
       for (( attempt = 1; attempt <= 60; attempt++ )); do

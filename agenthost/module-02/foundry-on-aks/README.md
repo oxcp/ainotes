@@ -194,7 +194,7 @@ APPLY=true bash ./setup.sh
 
 After `setup.sh` finishes, inspect the provisioned infrastructure:
 1. In the resource group, you should see the newly added resources for Foundry BYO-AKS, including:
-- The AKS cluster and the network security group for the AKS node subnet
+- The AKS cluster
 - The separate Foundry account and project
 - The Hosting Identity and Workload Identity
 - The storage account and its Private Link endpoint

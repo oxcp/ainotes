@@ -194,7 +194,7 @@ APPLY=true bash ./setup.sh
 
 `setup.sh` 执行完成后，检查基础设施部署的状态：
 1. 在资源组中，应看到新添加的为 Foundry BYO-AKS 的资源，包括：
-- AKS 集群，AKS 节点所在子网的网络安全组
+- AKS 集群
 - 独立的 Foundry 账户和项目
 - Hosting Identity 和 Workload Identity
 - 存储账号以及访问存储账号所需的private link

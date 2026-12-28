@@ -55,16 +55,6 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
 }
 
-resource projectAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: acr
-  name: guid(acr.id, project.id, '7f951dda-4ed3-4680-a7ca-43fe172d538d')
-  properties: {
-    principalId: project.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
-  }
-}
-
 resource acrConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-04-01-preview' = {
   parent: project
   name: '${acrName}-conn'
@@ -81,9 +71,7 @@ resource acrConnection 'Microsoft.CognitiveServices/accounts/projects/connection
       ResourceId: acr.id
     }
   }
-  dependsOn: [
-    projectAcrPull
-  ]
 }
 
 output projectId string = project.id
+output projectPrincipalId string = project.identity.principalId

@@ -261,6 +261,15 @@ foundry_deployment="$(az deployment group create \
         "acrName=${acr_id##*/}" "acrEndpoint=$acr_endpoint" \
     --output json)"
 project_id="$(jq -er '.properties.outputs.projectId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
+project_principal_id="$(jq -er '.properties.outputs.projectPrincipalId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
+
+# Grant AcrPull to the project's system-assigned identity idempotently by principalId
+# (avoids RoleAssignmentUpdateNotPermitted when recreating a same-named project).
+project_acr_roles="$(az role assignment list --assignee-object-id "$project_principal_id" --scope "$acr_id" --include-inherited --output json)"
+if ! jq -e 'any(.[]; (.roleDefinitionId | ascii_downcase | endswith("/7f951dda-4ed3-4680-a7ca-43fe172d538d")))' <<< "$project_acr_roles" >/dev/null; then
+    az role assignment create --assignee-object-id "$project_principal_id" --assignee-principal-type ServicePrincipal \
+        --role 7f951dda-4ed3-4680-a7ca-43fe172d538d --scope "$acr_id" --output none
+fi
 
 # Create a separate API and backend without altering module-01's existing API.
 gateway_deployment="$(az deployment group create \
