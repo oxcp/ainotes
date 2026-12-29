@@ -2,11 +2,12 @@
 # cleanup.sh — Clean up Azure resources created by module-02/foundry-on-aks
 #
 # Deletes ONLY the resources dedicated to Foundry hosted agents on AKS:
-#   1. Foundry account (delete -> verify -> list-deleted -> purge)
+#   1. Nested Foundry projects and Foundry account (delete -> verify)
 #   2. Dedicated APIM API (foundry-aks-ai-gateway) and backend (foundry-aks-backend)
 #   3. AKS cluster (and its AKS-managed node resource group)
 #   4. Hosting UAMI and snapshot workload UAMI
 #   5. Snapshot storage Private Endpoint and dedicated snapshot Storage Account
+#   6. Soft-deleted Foundry account permanent purge (run last to overlap soft-delete settling)
 #
 # Shared module-01 resources are NEVER deleted:
 #   - Resource group (rg-agenthost-workshop)
@@ -405,8 +406,9 @@ if [[ -n "$ACCOUNT" ]]; then
       fi
     fi
 
-    # Wait for the parent Foundry account to reach a terminal provisioning state
-    # before deleting it (deleting nested projects briefly leaves the account updating).
+    # Wait for the parent Foundry account and its capabilityHosts to reach a terminal
+    # provisioning state before deleting (deleting nested projects with hosted agents
+    # triggers async backend updates that can take 1-3 minutes to settle).
     account_ready=false
     for (( attempt = 1; attempt <= 60; attempt++ )); do
       account_state="$(az cognitiveservices account show \
@@ -419,13 +421,23 @@ if [[ -n "$ACCOUNT" ]]; then
         account_ready=true
         break
       fi
+      cap_hosts_json="$(az rest \
+        --method get \
+        --url "https://management.azure.com${account_id}/capabilityHosts?api-version=2026-07-15-preview" \
+        --output json 2>/dev/null || echo '{"value":[]}')"
+      non_terminal_caps="$(jq -r '
+        [.value[]?.properties.provisioningState // empty
+         | select(. != "Succeeded" and . != "Failed" and . != "Canceled")] | length
+      ' <<< "$cap_hosts_json")"
       case "$account_state" in
         Succeeded|Failed|Canceled)
-          account_ready=true
-          break
+          if [[ "$non_terminal_caps" == "0" ]]; then
+            account_ready=true
+            break
+          fi
           ;;
       esac
-      echo "    Waiting for Foundry account '$ACCOUNT' state to become terminal (current: ${account_state}, ${attempt}/60)..."
+      echo "    Waiting for Foundry account '$ACCOUNT' to become terminal (account: ${account_state}, updating capabilityHosts: ${non_terminal_caps}, ${attempt}/60)..."
       sleep 5
     done
     if [[ "$account_ready" != "true" ]]; then
@@ -434,7 +446,15 @@ if [[ -n "$ACCOUNT" ]]; then
 
     echo "    Deleting Foundry account '$ACCOUNT'..."
     delete_succeeded=false
-    for (( attempt = 1; attempt <= 5; attempt++ )); do
+    for (( attempt = 1; attempt <= 20; attempt++ )); do
+      if ! az cognitiveservices account show \
+          --subscription "$SUB" \
+          --resource-group "$RG" \
+          --name "$ACCOUNT" \
+          --output none 2>/dev/null; then
+        delete_succeeded=true
+        break
+      fi
       if az cognitiveservices account delete \
           --subscription "$SUB" \
           --resource-group "$RG" \
@@ -442,13 +462,13 @@ if [[ -n "$ACCOUNT" ]]; then
         delete_succeeded=true
         break
       fi
-      if (( attempt < 5 )); then
-        echo "    Foundry account delete attempt ${attempt}/5 failed (retrying in 10s)..."
-        sleep 10
+      if (( attempt < 20 )); then
+        echo "    Foundry account delete attempt ${attempt}/20 failed (retrying in 15s)..."
+        sleep 15
       fi
     done
     if [[ "$delete_succeeded" != "true" ]]; then
-      fail "Failed to delete Foundry account '$ACCOUNT' after 5 attempts."
+      fail "Failed to delete Foundry account '$ACCOUNT' after 20 attempts."
     fi
   else
     echo "    Foundry account '$ACCOUNT' is not active in '$RG' (already deleted or never created)."
@@ -468,36 +488,9 @@ else
   echo "    No Foundry-on-AKS account resolved; skipping."
 fi
 
-# ── Step 2: List soft-deleted accounts and purge ──────────────────────────────
+# ── Step 2: Remove dedicated APIM API and backend (keep APIM service) ─────────
 echo ""
-echo "==> [2/6] Checking soft-deleted Foundry accounts and purging"
-az cognitiveservices account list-deleted \
-  --subscription "$SUB" \
-  --output table
-
-if [[ -n "$ACCOUNT" ]]; then
-  deleted_json="$(az cognitiveservices account list-deleted \
-    --subscription "$SUB" \
-    --output json)"
-  deleted_location="$(jq -r --arg name "$ACCOUNT" '
-    .[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) | .location // empty
-  ' <<< "$deleted_json" | head -n 1)"
-
-  if [[ -n "$deleted_location" ]]; then
-    echo "    Purging soft-deleted Foundry account '$ACCOUNT' in '$deleted_location'..."
-    az cognitiveservices account purge \
-      --subscription "$SUB" \
-      --resource-group "$RG" \
-      --location "$deleted_location" \
-      --name "$ACCOUNT"
-  else
-    echo "    No soft-deleted record found for '$ACCOUNT'; skipping purge."
-  fi
-fi
-
-# ── Step 3: Remove dedicated APIM API and backend (keep APIM service) ─────────
-echo ""
-echo "==> [3/6] Removing dedicated APIM API and backend"
+echo "==> [2/6] Removing dedicated APIM API and backend"
 if [[ -n "$APIM_NAME" ]]; then
   if az apim api show \
       --subscription "$SUB" \
@@ -534,9 +527,9 @@ else
   echo "    Shared APIM name not resolved; skipping APIM API/backend cleanup."
 fi
 
-# ── Step 4: Delete AKS cluster ────────────────────────────────────────────────
+# ── Step 3: Delete AKS cluster ────────────────────────────────────────────────
 echo ""
-echo "==> [4/6] Deleting AKS cluster"
+echo "==> [3/6] Deleting AKS cluster"
 if [[ -n "$AKS" ]]; then
   if az aks show \
       --subscription "$SUB" \
@@ -558,9 +551,9 @@ else
   echo "    No Foundry-on-AKS cluster resolved; skipping."
 fi
 
-# ── Step 5: Delete the two Foundry-on-AKS UAMIs ──────────────────────────────
+# ── Step 4: Delete the two Foundry-on-AKS UAMIs ──────────────────────────────
 echo ""
-echo "==> [5/6] Deleting Foundry-on-AKS user-assigned managed identities"
+echo "==> [4/6] Deleting Foundry-on-AKS user-assigned managed identities"
 for identity_name in "$HOSTING_IDENTITY" "$WORKLOAD_IDENTITY"; do
   if [[ -z "$identity_name" ]]; then
     continue
@@ -579,9 +572,9 @@ for identity_name in "$HOSTING_IDENTITY" "$WORKLOAD_IDENTITY"; do
   fi
 done
 
-# ── Step 6: Delete snapshot Private Endpoint and dedicated Storage Account ────
+# ── Step 5: Delete snapshot Private Endpoint and dedicated Storage Account ────
 echo ""
-echo "==> [6/6] Deleting dedicated snapshot Private Endpoint and Storage Account"
+echo "==> [5/6] Deleting dedicated snapshot Private Endpoint and Storage Account"
 if [[ -n "$PRIVATE_ENDPOINT" ]]; then
   if az network private-endpoint show \
       --subscription "$SUB" \
@@ -613,6 +606,33 @@ if [[ -n "$STORAGE_ACCOUNT" ]]; then
   fi
 else
   echo "    No dedicated snapshot storage account resolved; skipping."
+fi
+
+# ── Step 6: List soft-deleted accounts and purge ──────────────────────────────
+echo ""
+echo "==> [6/6] Checking soft-deleted Foundry accounts and purging"
+az cognitiveservices account list-deleted \
+  --subscription "$SUB" \
+  --output table
+
+if [[ -n "$ACCOUNT" ]]; then
+  deleted_json="$(az cognitiveservices account list-deleted \
+    --subscription "$SUB" \
+    --output json)"
+  deleted_location="$(jq -r --arg name "$ACCOUNT" '
+    .[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) | .location // empty
+  ' <<< "$deleted_json" | head -n 1)"
+
+  if [[ -n "$deleted_location" ]]; then
+    echo "    Purging soft-deleted Foundry account '$ACCOUNT' in '$deleted_location'..."
+    az cognitiveservices account purge \
+      --subscription "$SUB" \
+      --resource-group "$RG" \
+      --location "$deleted_location" \
+      --name "$ACCOUNT"
+  else
+    echo "    No soft-deleted record found for '$ACCOUNT'; skipping purge."
+  fi
 fi
 
 echo ""
