@@ -29,7 +29,7 @@
 | 组件 | 配置 |
 | --- | --- |
 | 资源组 | module-01 的已有资源组 `rg-agenthost-workshop` |
-| 区域 | 默认 `westus3`；必须与共享 VNet 和 AKS 一致 |
+| 区域 | 默认自动读取 module-01 资源组所在区域；必须与共享 VNet 和 AKS 一致 |
 | VNet | 已有的 `sboxvnet-<SN>`（`10.40.0.0/16`）；AKS 使用 `foundry-aks-subnet`（`10.40.4.0/22`）；专用终结点使用 `private-link-subnet`（`10.40.1.0/24`） |
 | AKS | `aks-foundry-aks-<SN>`；Kubernetes `1.36.3`，Azure CNI Overlay、Azure 网络策略、托管身份、Entra 身份验证 / Azure RBAC、OIDC、Workload Identity |
 | 系统节点池 | 一个 `Standard_D4ds_v7` 节点 |
@@ -138,8 +138,8 @@ azd extension list
 # 仅预览，不调用 Azure。
 bash ./setup.sh
 
+# 默认自动使用当前 Azure CLI 订阅与目标资源组所在区域
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
-export AZURE_LOCATION='westus3'
 bash ./setup.sh --apply
 ```
 
@@ -173,7 +173,7 @@ APPLY=true bash ./setup.sh
 | --- | --- | --- |
 | `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | 当前 Azure CLI 订阅 |
 | `--resource-group` | `AZURE_RESOURCE_GROUP` | `rg-agenthost-workshop` |
-| `--location` | `AZURE_LOCATION` | `westus3` |
+| `--location` | `AZURE_LOCATION` | 目标资源组所在区域 |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
 | `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v7` |
 | `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8ds_v7` |

@@ -4,7 +4,7 @@ set -euo pipefail
 # Configuration: explicit arguments override environment variables and defaults.
 SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID:-}"
 RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-agenthost-workshop}"
-LOCATION="${AZURE_LOCATION:-westus3}"
+LOCATION="${AZURE_LOCATION:-}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.36.3}"
 SYSTEM_NODE_VM_SIZE="${SYSTEM_NODE_VM_SIZE:-Standard_D4ds_v7}"
 SANDBOX_NODE_VM_SIZE="${SANDBOX_NODE_VM_SIZE:-Standard_D8ds_v7}"
@@ -22,7 +22,7 @@ usage() {
 Usage: bash setup.sh [options]
   --subscription-id ID       AZURE_SUBSCRIPTION_ID (default: current Azure CLI subscription)
   --resource-group NAME      AZURE_RESOURCE_GROUP
-  --location REGION          AZURE_LOCATION
+  --location REGION          AZURE_LOCATION (default: location of the target resource group)
   --kubernetes-version VER   KUBERNETES_VERSION
   --system-node-vm-size SKU  SYSTEM_NODE_VM_SIZE
   --sandbox-node-vm-size SKU SANDBOX_NODE_VM_SIZE
@@ -69,7 +69,9 @@ while (( $# > 0 )); do
     esac
 done
 
-[[ "$LOCATION" =~ ^[a-z0-9]+$ ]] || fail 'Location must be a lowercase Azure region code.'
+if [[ -n "$LOCATION" ]]; then
+    [[ "$LOCATION" =~ ^[a-z0-9]+$ ]] || fail 'Location must be a lowercase Azure region code.'
+fi
 [[ "$KUBERNETES_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Kubernetes version must be major.minor.patch.'
 [[ "$ENVIRONMENT_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]] || fail 'Invalid azd environment name.'
 APPLY="${APPLY,,}"
@@ -78,7 +80,7 @@ APPLY="${APPLY,,}"
 cat <<PLAN
 Subscription: ${SUBSCRIPTION_ID:-<current Azure CLI subscription>}
 Resource group: $RESOURCE_GROUP
-Region: $LOCATION
+Region: ${LOCATION:-<from resource group $RESOURCE_GROUP>}
 Kubernetes: $KUBERNETES_VERSION
 System pool: $SYSTEM_NODE_VM_SIZE (1 node)
 Sandbox pool: $SANDBOX_NODE_VM_SIZE (1 node, AzureLinux / KataVmIsolation)
@@ -110,6 +112,12 @@ cd "$SCRIPT_DIR"
 az account set --subscription "$SUBSCRIPTION_ID"
 group="$(az group show --name "$RESOURCE_GROUP" --output json)" \
     || fail "Module-01 resource group $RESOURCE_GROUP was not found."
+if [[ -z "${LOCATION//[[:space:]]/}" ]]; then
+    LOCATION="$(jq -er '.location | strings | select(length > 0)' <<< "$group")" \
+        || fail "Could not determine location from resource group $RESOURCE_GROUP."
+    echo "Resolved location from resource group '$RESOURCE_GROUP': $LOCATION"
+fi
+[[ "$LOCATION" =~ ^[a-z0-9]+$ ]] || fail 'Location must be a lowercase Azure region code.'
 deployment_sn="$(jq -er '.tags.deploymentSN | strings | select(test("^[a-z0-9]+$"))' <<< "$group")" \
     || fail 'The module-01 resource group must have a valid deploymentSN tag.'
 vnet_name="sboxvnet-$deployment_sn"

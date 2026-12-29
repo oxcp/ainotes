@@ -25,10 +25,13 @@
 
 ## 实验 6｜选做：用内置 Skill 查询 GitHub
 
-目标是区分**模型登录**和**外部服务授权**。此处不需要 GitHub Copilot 订阅。仅当管理员启用了 GitHub 个人 OAuth、且允许使用专用测试账号时执行。个人 OAuth 可能授予超出只读查询所需的权限，提示词不是权限控制；若范围不合适，跳过授权。
+目标是区分**模型登录**和**外部服务授权**。此处不需要 GitHub Copilot 订阅，也不使用 Microsoft Entra Agent Identity。仅当管理员已配置 GitHub personal OAuth provider（OAuth App 和 Broker 凭据），且允许使用专用测试账号时执行；若页面没有 GitHub 选项，请联系管理员，不要自行添加凭据。
 
-1. 打开该 Agent 的 **Identities → Add identity → GitHub → Other access methods → Personal account → Sign in to GitHub**。核对测试账号、授权范围和 GitHub REST API 服务，再选择 **Allow access**。切勿把令牌贴到聊天中。
-2. 在 Agent UI 新建对话并发送：
+Personal OAuth 会以连接的 GitHub 用户身份调用，并请求宽泛的 `repo` scope；不能限制到单个仓库、分支或只读操作。组织的 OAuth App 限制和 SAML SSO 授权也可能阻止访问。以下只允许在组织批准的专用测试账号上操作；若组织不接受该权限范围，跳过本实验。提示词不是权限控制。
+
+1. 在该 Agent 打开 **Identities → Add identity → GitHub → Other access methods → Personal account → Sign in to GitHub**。在 GitHub 弹窗中核对并使用专用测试账号，完成 OAuth 授权。
+2. 授权完成后，向导会回到已验证的账号。检查账号正确，并检查 **GitHub REST API** 服务及其访问说明；确认允许后再选择 **Allow access**，把该连接绑定给这个 Agent。若取消向导，不会绑定到 Agent。切勿把令牌贴到聊天中。
+3. 在 Agent UI 新建对话并发送：
 
    ```text
    请先读 connected-services 及其 GitHub 说明。只通过已连接的 GitHub 服务
@@ -36,8 +39,10 @@
    不访问其他仓库，不写入，不用普通网页搜索替代。若不可用，请说明错误并停止。
    ```
 
-3. 对照[官方发布页](https://github.com/Azure/cetirun/releases/tag/v0.2.4)核验标签和时间，并在工具调用记录中确认走了连接服务。公开页面也能查到这些信息，仅答对标签不能证明使用了连接。
-4. 在 **Identities** 解除本次 Agent 绑定。在 **Connections** 检查是否还有其他 Agent 依赖该连接，仅移除本次专用连接。若不再需要本次 OAuth 授权，在 GitHub **Settings → Applications → Authorized OAuth Apps** 单独撤销。移除本地绑定不会撤销外部同意。
+4. 对照[官方发布页](https://github.com/Azure/cetirun/releases/tag/v0.2.4)核验标签和时间，并在工具调用记录中确认走了连接服务。该公开资源不验证私有仓库权限；本练习只验连接调用路径，不代表获得了细粒度授权。
+5. 清理时先在 **Identities** 对本 Agent 选择 **Remove access**。再到 **Connections** 检查此授权是否仍被其他 Agent 使用；只有无人使用时才移除专用连接。若不再需要 GitHub OAuth 授权，另到 GitHub **Settings → Applications → Authorized OAuth Apps** 撤销该 OAuth App 的授权。解绑或删除 Portal 中的连接都不会撤销 GitHub 侧的同意。
+
+官方参考：[Authorize personal GitHub access](https://azure.github.io/cetirun/docs/guides/agent-identity/#authorize-personal-github-access) · [Register GitHub and Google providers](https://azure.github.io/cetirun/docs/operations/identity-providers/#github-personal-oauth)
 
 ## 实验 7｜运营巡检：模型、预算与 Agent 状态
 

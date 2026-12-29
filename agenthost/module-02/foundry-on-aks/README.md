@@ -29,7 +29,7 @@ Resource requirements:
 | Component | Configuration |
 | --- | --- |
 | Resource group | Existing module-01 resource group `rg-agenthost-workshop` |
-| Region | `westus3` by default; must match the shared VNet and AKS |
+| Region | Automatically resolved from the module-01 resource group by default; must match the shared VNet and AKS |
 | VNet | Existing `sboxvnet-<SN>` (`10.40.0.0/16`); AKS uses `foundry-aks-subnet` (`10.40.4.0/22`); private endpoint uses `private-link-subnet` (`10.40.1.0/24`) |
 | AKS | `aks-foundry-aks-<SN>`; Kubernetes `1.36.3`, Azure CNI Overlay, Azure network policy, managed identity, Entra authentication / Azure RBAC, OIDC, Workload Identity |
 | System node pool | One `Standard_D4ds_v7` node |
@@ -138,8 +138,8 @@ Run the following commands in Linux or WSL to provision the infrastructure and i
 # Preview without calling Azure.
 bash ./setup.sh
 
+# Automatically uses the current Azure CLI subscription and the target resource group's location
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
-export AZURE_LOCATION='westus3'
 bash ./setup.sh --apply
 ```
 
@@ -173,7 +173,7 @@ APPLY=true bash ./setup.sh
 | --- | --- | --- |
 | `--subscription-id` | `AZURE_SUBSCRIPTION_ID` | Current Azure CLI subscription |
 | `--resource-group` | `AZURE_RESOURCE_GROUP` | `rg-agenthost-workshop` |
-| `--location` | `AZURE_LOCATION` | `westus3` |
+| `--location` | `AZURE_LOCATION` | Location of the target resource group |
 | `--kubernetes-version` | `KUBERNETES_VERSION` | `1.36.3` |
 | `--system-node-vm-size` | `SYSTEM_NODE_VM_SIZE` | `Standard_D4ds_v7` |
 | `--sandbox-node-vm-size` | `SANDBOX_NODE_VM_SIZE` | `Standard_D8ds_v7` |
