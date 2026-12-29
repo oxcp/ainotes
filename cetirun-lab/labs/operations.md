@@ -39,6 +39,56 @@
 3. 对照[官方发布页](https://github.com/Azure/cetirun/releases/tag/v0.2.4)核验标签和时间，并在工具调用记录中确认走了连接服务。公开页面也能查到这些信息，仅答对标签不能证明使用了连接。
 4. 在 **Identities** 解除本次 Agent 绑定。在 **Connections** 检查是否还有其他 Agent 依赖该连接，仅移除本次专用连接。若不再需要本次 OAuth 授权，在 GitHub **Settings → Applications → Authorized OAuth Apps** 单独撤销。移除本地绑定不会撤销外部同意。
 
+## 实验 7｜运营巡检：模型、预算与 Agent 状态
+
+本练习只读自己的实验 Agent，不暂停、不重启、不改模型，也不需要集群权限。Portal 中的用量是 operator 最近一次从 AI Gateway 读取的结果，可能延迟约 10 分钟。
+
+1. 在 **My Agents** 打开实验 Agent 的 **Overview**，记录当前阶段、默认模型，以及 **Usage** 中的本月花费和预算。没有显示用量时记为“未提供”，不要据此推断为零。
+2. 在 **Overview → Models** 记录当前可用模型；若某个模型不可用，抄下 Portal 显示的原因。再打开 **Status**，查看 Conditions 中状态为 `False` 或 `Unknown` 的行及其 Reason。只记录必要信息，不复制租户标识、令牌、完整配置或日志。
+3. 在 Agent UI 新建对话，把实际观察到的字段填入下列提示词，让 Agent 整理一段值班记录：
+
+   ```text
+   请只根据我提供的 Portal 观察结果整理巡检记录，不要声称你访问过 Portal。
+   当前阶段：<填写>
+   默认模型与可用模型：<填写>
+   本月用量 / 预算：<填写，或“未提供”>
+   False/Unknown Conditions 及 Reason：<填写，或“无”>
+   将已观察事实、未知事项和一个只读的下一步检查分开写；缺项写“未知”，
+   不要推测根因，也不要建议重启、改配置或扩大权限。
+   ```
+
+4. 对照 Portal 逐项核对记录。若状态是 **Ready** 但模型请求失败，区分“Agent 正在运行”和“模型可用/预算可用”；如果 Portal 显示 **Budget reached**，重启不会恢复模型调用，应把原因交给管理员处理。若 Agent 非 Ready 或存在失败的 Condition，把其 Reason 和 Message 通过组织批准的渠道交给管理员，不要公开粘贴完整输出。
+
+**验收**：记录没有把未提供的用量写成零，没有把推测写成事实，并能指出至少一个待确认项或明确写“当前未发现异常”。
+
+## 实验 8｜选做：管理员只读诊断 Agent
+
+仅由有目标集群只读权限的管理员，在获准的管理终端执行。不要从 Agent Terminal 运行；以下命令不修改集群。若没有权限，跳过本节。
+
+1. 从 Portal **Overview** 取得实验 Agent 的资源名，然后在管理终端查它报告的 namespace：
+
+   ```bash
+   agent="<实验 Agent 资源名>"
+   namespace="$(kubectl get agents.cetirun.microsoft.com "$agent" \
+     -o jsonpath='{.status.namespace}')"
+   printf 'Agent: %s\nNamespace: %s\n' "$agent" "$namespace"
+   ```
+
+2. 读取条件状态和最近事件，再查看该 namespace 中的 Pod、PVC 与 StatefulSet：
+
+   ```bash
+   kubectl get agents.cetirun.microsoft.com "$agent" \
+     -o jsonpath='{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
+   kubectl get events -n "$namespace" --sort-by=.lastTimestamp
+   kubectl get pods,pvc,statefulset -n "$namespace"
+   ```
+
+3. 写下是否有 `False` / `Unknown` condition、Pod 是否 Ready、PVC 是否 Bound，以及事件中最相关的一条原因。注意：`Ready` 不代表 Ingress 一定可用；应单独查看 `IngressReady`。如果问题涉及入口、模型或身份，继续按官方排障页对应章节检查，不要仅凭 Pod Ready 宣称服务可用。
+
+不要读取或输出 Secret，不要运行 `kubectl describe`、`logs` 或修改资源来“试修”；事件和 Condition message 也可能包含环境信息，只通过私有的运维渠道分享必要字段。
+
+官方参考：[Operations 总览](https://azure.github.io/cetirun/docs/operations/) · [Administer Agents](https://azure.github.io/cetirun/docs/operations/agent-lifecycle/) · [Troubleshooting](https://azure.github.io/cetirun/docs/operations/troubleshooting/) · [Budgets and spend](https://azure.github.io/cetirun/docs/operations/budgets/) · [Troubleshoot your Agent](https://azure.github.io/cetirun/docs/guides/troubleshooting/)
+
 ## 课后清理
 
 | 你的环境 | 操作 |

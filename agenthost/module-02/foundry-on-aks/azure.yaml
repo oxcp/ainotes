@@ -27,9 +27,6 @@ services:
     docker:
       path: Dockerfile
       remoteBuild: true
-    codeConfiguration:
-      runtime: python_3_13
-      entryPoint: main.py
     uses:
       - ai-project
     kind: hosted
