@@ -361,5 +361,5 @@ azd env set APIM_GATEWAY_URL "$gateway_url"
 
 echo "Infrastructure provisioning and azd environment configuration completed."
 echo "Configured APIM gateway URL: $gateway_url"
-echo "Next step: stage ../agent-src to ./agent-src and run 'azd deploy --no-prompt' (see the 'Deploy the agent' section in README)."
+echo "Next step: stage ../agent-src to ./agent-src and run 'AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt' (see the 'Deploy the agent' section in README)."
 echo 'RBAC propagation can take several minutes before agent deployment or invocation succeeds.'

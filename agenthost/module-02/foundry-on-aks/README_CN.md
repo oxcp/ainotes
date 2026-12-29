@@ -244,13 +244,15 @@ rm -rf ./agent-src
 cp -r ../agent-src ./agent-src
 rm -rf ./agent-src/__pycache__
 
-# 3. 通过 azd 构建并部署托管智能体
+# 3. 开启复用已有 ACR 的预览开关，并通过 azd 构建并部署托管智能体
+# 注意：AZD_ALPHA_ENABLE_* 必须在当前 Shell 进程中导出，不能通过 azd env set 写入 .env
+export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
 azd deploy --no-prompt
 ```
 
 > **提示：** 
-> - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `azd deploy --no-prompt`。
-> - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与 `azd deploy --no-prompt` 即可，无需重跑 `setup.sh`。
+> - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
+> - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
 
 ## Azure 上的验证
 

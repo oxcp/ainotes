@@ -138,6 +138,42 @@ resource aksSubnetNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   }
 }
 
+// NSG for foundry-aks-subnet allowing inbound HTTP (TCP 80) and HTTPS (TCP 443) for Module 2 BYO-AKS.
+resource foundryAksSubnetNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
+  name: '${vnetName}-foundry-aks-nsg'
+  location: location
+  properties: {
+    securityRules: [
+      {
+        name: 'AllowHttpInbound'
+        properties: {
+          priority: 100
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourcePortRange: '*'
+          destinationPortRange: '80'
+          sourceAddressPrefix: '*'
+          destinationAddressPrefix: '*'
+        }
+      }
+      {
+        name: 'AllowHttpsInbound'
+        properties: {
+          priority: 110
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourcePortRange: '*'
+          destinationPortRange: '443'
+          sourceAddressPrefix: '*'
+          destinationAddressPrefix: '*'
+        }
+      }
+    ]
+  }
+}
+
 // Shared subnet configuration, including ACA delegation, is owned here.
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   name: vnetName
@@ -162,6 +198,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         name: 'foundry-aks-subnet'
         properties: {
           addressPrefix: '10.40.4.0/22'
+          networkSecurityGroup: {
+            id: foundryAksSubnetNsg.id
+          }
         }
       }
       {

@@ -242,13 +242,15 @@ rm -rf ./agent-src
 cp -r ../agent-src ./agent-src
 rm -rf ./agent-src/__pycache__
 
-# 3. Build and deploy the hosted agent with azd
+# 3. Enable the ACR-reuse preview flag, then build and deploy the hosted agent with azd
+# Note: AZD_ALPHA_ENABLE_* must be exported in the current shell process (not set via 'azd env set')
+export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
 azd deploy --no-prompt
 ```
 
 > **Tip:**
-> - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `azd deploy --no-prompt`.
-> - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun `azd deploy --no-prompt` without re-running `setup.sh`.
+> - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
+> - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
 
 ## Validate in Azure
 
