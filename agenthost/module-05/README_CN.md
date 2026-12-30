@@ -81,7 +81,7 @@
 
 > [!WARNING]
 > - **如果需要继续 Module-06，先不要释放资源。** Module-06 依赖 Modules 01–04 创建的共享基础设施。
-> - 如果部署了 **Module-02 方案 2（Foundry on AKS）**，请先运行 [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh)（`--apply`），删除并永久 purge `foundry-aks-<SN>`，并清理 `aks-foundry-aks-<SN>` 及专用快照资源，再删除主资源组。
+> - 如果部署了 **Module-02 方案 2（Foundry on AKS）**，请先运行 [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh)（`--execute`，提示时输入 `delete foundry-on-aks`），删除并永久 purge `foundry-aks-<SN>`，并清理 `aks-foundry-aks-<SN>` 及专用快照资源，再删除主资源组。
 > - 如果不继续 Module-06，运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
 > - 如果已经开始或完成 Module-06，请按顺序先运行 [Module-06 资源清理](../module-06/readme_CN.md)中的 [cleanup.sh](../module-06/cleanup.sh)，确认成功后，再运行本模块的 [cleanup.sh](./cleanup.sh)，释放 Modules 01–04 的资源。
 

@@ -16,8 +16,8 @@
 #   - Module-01 Storage Account (stcagenthost<SN>) and its Private Endpoint
 #
 # Usage:
-#   bash ./cleanup.sh                  # Preview resolved resources (no deletions)
-#   bash ./cleanup.sh --apply          # Delete and purge module-02/foundry-on-aks resources
+#   bash ./cleanup.sh                  # Preview resolved resources (dry-run only)
+#   bash ./cleanup.sh --execute        # Execute deletions after typing "delete foundry-on-aks"
 
 set -euo pipefail
 
@@ -35,7 +35,7 @@ HOSTING_IDENTITY="${HOSTING_IDENTITY:-}"
 WORKLOAD_IDENTITY="${WORKLOAD_IDENTITY:-}"
 STORAGE_ACCOUNT="${STORAGE_ACCOUNT:-}"
 APIM_NAME="${APIM_NAME:-}"
-APPLY="${APPLY:-false}"
+EXECUTE=false
 
 APIM_API_NAME="foundry-aks-ai-gateway"
 APIM_BACKEND_NAME="foundry-aks-backend"
@@ -49,6 +49,8 @@ usage() {
   cat <<'USAGE'
 Usage: bash cleanup.sh [options]
 
+Default: discovery and dry-run preview only. --execute requires typing "delete foundry-on-aks".
+
 Options:
   --subscription-id ID       Azure subscription ID (AZURE_SUBSCRIPTION_ID / SUB)
   --resource-group NAME      Resource group name (default: rg-agenthost-workshop)
@@ -59,8 +61,7 @@ Options:
   --workload-identity NAME   Snapshot workload UAMI name (auto-detected if omitted)
   --storage-account NAME     Dedicated snapshot storage account name (auto-detected if omitted)
   --apim-name NAME           Shared APIM service name (auto-detected from deploymentSN tag)
-  --apply                    Execute deletions and permanent Foundry account purge
-  --no-apply                 Preview only without deleting anything (default)
+  --execute                  Execute deletions and permanent Foundry account purge after confirmation
   -h, --help                 Show this help message
 
 Priority: command-line argument > environment variable > auto-discovery from deployment/RG.
@@ -69,12 +70,8 @@ USAGE
 
 while (( $# > 0 )); do
   case "$1" in
-    --apply)
-      APPLY=true
-      shift
-      ;;
-    --no-apply)
-      APPLY=false
+    --execute)
+      EXECUTE=true
       shift
       ;;
     -h|--help)
@@ -103,11 +100,6 @@ while (( $# > 0 )); do
       ;;
   esac
 done
-
-APPLY="${APPLY,,}"
-if [[ "$APPLY" != "true" && "$APPLY" != "false" ]]; then
-  fail "APPLY must be true or false."
-fi
 
 for tool in az jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -268,7 +260,7 @@ if [[ -z "$LOCATION" && -n "$AKS" ]]; then
 fi
 
 if [[ -z "$LOCATION" ]]; then
-  LOCATION="${rg_location:-westus3}"
+  LOCATION="${rg_location:-eastus2}"
 fi
 
 # ── Safety guards: never touch module-01 shared resources ─────────────────────
@@ -318,11 +310,18 @@ Private Endpoint  : ${PRIVATE_ENDPOINT:-<none>} (module-01 DNS zone preserved)
 Snapshot Storage  : ${STORAGE_ACCOUNT:-<none>} (module-01 stcagenthost* preserved)
 PLAN
 
-if [[ "$APPLY" == "false" ]]; then
+if ! "$EXECUTE"; then
   echo ""
-  echo "Preview only. Re-run with --apply to delete and permanently purge the listed resources."
+  echo "Dry-run only. Re-run with --execute to delete and permanently purge the listed resources."
   exit 0
 fi
+
+echo ""
+printf '\033[1;33mAll listed Foundry-on-AKS resources will be deleted and the Foundry account permanently purged. Type "delete foundry-on-aks": \033[0m'
+IFS= read -r confirmation || fail "Confirmation required"
+confirmation="${confirmation#"${confirmation%%[![:space:]]*}"}"
+confirmation="${confirmation%"${confirmation##*[![:space:]]}"}"
+[[ "$confirmation" == "delete foundry-on-aks" ]] || fail "Confirmation did not match; nothing deleted"
 
 # ── Step 1: Delete nested Foundry projects, then Foundry account ──────────────
 echo ""

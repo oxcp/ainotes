@@ -142,11 +142,13 @@ bash ./setup.sh
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
 bash ./setup.sh --apply
 ```
+<details>
+<summary>For additional parameter overrides, expand to view the full <code>setup.sh</code> argument reference</summary>
 
 [setup.sh](setup.sh) uses **explicit argument > environment variable > built-in default**. For example:
 1. Explicit arguments take priority over environment variables:
 ```bash
-bash ./setup.sh --no-apply --location westus3
+bash ./setup.sh --no-apply --location eastus2
 bash ./setup.sh --help
 ```
 The full set of overridable arguments is shown below:
@@ -155,7 +157,7 @@ The full set of overridable arguments is shown below:
 bash ./setup.sh --apply \
     --subscription-id '<subscription-id>' \
     --resource-group 'rg-agenthost-workshop' \
-    --location 'westus3' \
+    --location 'eastus2' \
     --kubernetes-version '1.36.3' \
     --system-node-vm-size 'Standard_D4ds_v7' \
     --sandbox-node-vm-size 'Standard_D8ds_v7' \
@@ -182,6 +184,8 @@ APPLY=true bash ./setup.sh
 
 `APPLY` accepts `true` or `false` (case-insensitive). Explicit `--no-apply` forces preview even if `APPLY=true`. With no apply argument or environment setting, the script only prints the configuration and makes no Azure calls.
 
+</details>
+
 > [!tip]
 > `setup.sh` performs the following provisioning steps:
 > - Reuses the VNet and BYO-AKS node subnet created in module-01, creates the AKS cluster, and assigns **Azure Kubernetes Service RBAC Cluster Admin** on AKS to the current deployer
@@ -198,9 +202,11 @@ After `setup.sh` finishes, inspect the provisioned infrastructure:
 - The separate Foundry account and project
 - The Hosting Identity and Workload Identity
 - The storage account and its Private Link endpoint
+
 ![module-02-faks-infra-deploy-resources](../../pic/module-02-faks-infra-deploy-resources.png)
 
 2. In APIM, a new API has been added. Compared to the API added in module-01, this new API uses a different Base URL and points to the separate Foundry project backend:
+
 ![module-02-faks-infra-deploy-apim-api](../../pic/module-02-faks-infra-deploy-apim-api.png)
 
 3. A corresponding Backend has also been added for the new API:
@@ -252,9 +258,9 @@ azd deploy --no-prompt
 > - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
 > - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
 
-## Validate in Azure
+## Validate
 
-After deployment, inspect `azd show`, then get AKS credentials into a dedicated file (avoid replacing your normal kubeconfig):
+Write the AKS credentials to a dedicated file to avoid overwriting your normal kubeconfig:
 
 ```bash
 aks_id="$(azd env get-value AKS_RESOURCE_ID)"
@@ -266,68 +272,299 @@ export KUBECONFIG="$PWD/.azure/foundry-aks-kubeconfig"
 az aks get-credentials --subscription "$subscription_id" --resource-group "$resource_group" \
     --name "$aks_name" --file "$KUBECONFIG"
 kubelogin convert-kubeconfig -l azurecli
-kubectl get nodes -l agents.ai.azure.com/sandbox-node=true
-kubectl get runtimeclass kata-vm-isolation
-kubectl -n foundry-system get svc foundry-router -o yaml
-kubectl -n foundry-system get pods
 ```
 
-**Requirements:**
-- Ready sandbox nodes
-- The Kata runtime class exists
-- Healthy Foundry system pods and an assigned router load balancer IP
+### Validate infrastructure
 
+- Check sandbox nodes:
+```bash
+kubectl get nodes -l agents.ai.azure.com/sandbox-node=true
+```
+Sample output:
+```text
+NAME                              STATUS   ROLES    AGE   VERSION
+aks-sandbox-72039573-vmss000001   Ready    <none>   97m   v1.36.3
+```
+> [!tip]
+> **Requirement:** Sandbox node is `Ready`
+---
+- Check the `kata-vm-isolation` RuntimeClass:
+```bash
+kubectl get runtimeclass kata-vm-isolation
+```
+Sample output:
+```text
+NAME                HANDLER   AGE
+kata-vm-isolation   kata      17h
+```
+> [!tip]
+> **Requirement:** The Kata runtime class exists
+---
+- Check pod status in the `foundry-system` namespace:
+```bash
+kubectl -n foundry-system get pods
+```
+Sample output:
+```text
+NAME                                            READY   STATUS    RESTARTS   AGE
+foundry-activity-service-f979687b4-hnbqf        1/1     Running   0          11h
+foundry-certificate-manager-bb95c9cd9-dsb8g     1/1     Running   0          11h
+foundry-certificate-manager-bb95c9cd9-t46p9     1/1     Running   0          11h
+foundry-controller-56dfbd7b64-drx8v             1/1     Running   0          96m
+foundry-controller-56dfbd7b64-k92rv             1/1     Running   0          96m
+foundry-egress-proxy-hn9fv                      1/1     Running   0          96m
+foundry-identity-proxy-cb9c6458c-4ttd6          1/1     Running   0          11h
+foundry-identity-proxy-cb9c6458c-6ch4g          1/1     Running   0          11h
+foundry-node-agent-srq64                        2/2     Running   0          96m
+foundry-router-84d6487d69-gkf7v                 1/1     Running   0          11h
+foundry-router-84d6487d69-q872r                 1/1     Running   0          11h
+foundry-router-84d6487d69-szp6f                 1/1     Running   0          11h
+foundry-system-log-collector-vxg2r              1/1     Running   0          9m43s
+foundry-telemetry-controller-557b99476c-5zsrf   1/1     Running   0          11h
+foundry-telemetry-controller-557b99476c-tct7t   1/1     Running   0          11h
+foundry-user-telemetry-cx5nr                    1/1     Running   0          9m47s
+```
+> [!tip]
+> **Requirement:** Foundry system pods are healthy
+---
+- Check the `foundry-router` service:
+```bash
+kubectl -n foundry-system get svc foundry-router -o yaml
+```
+You should see output similar to:
+```text
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    meta.helm.sh/release-name: foundry-hosted-agents-93b164bb5b1b
+    meta.helm.sh/release-namespace: foundry-system
+    service.beta.kubernetes.io/azure-allowed-service-tags: AzureCloud
+  creationTimestamp: "2026-12-29T10:21:33Z"
+  finalizers:
+  - service.kubernetes.io/load-balancer-cleanup
+  labels:
+    app.kubernetes.io/component: router
+    app.kubernetes.io/instance: foundry-hosted-agents-93b164bb5b1b
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: foundry-hosted-agents
+    app.kubernetes.io/part-of: foundry-hosted-agents
+    helm.sh/chart: foundry-hosted-agents-0.5.5
+  name: foundry-router
+  namespace: foundry-system
+  resourceVersion: "4745"
+  uid: 96795ea3-5e43-4e55-8985-79dc31ecacba
+spec:
+  allocateLoadBalancerNodePorts: true
+  clusterIP: 10.81.89.113
+  clusterIPs:
+  - 10.81.89.113
+  externalTrafficPolicy: Local
+  healthCheckNodePort: 31258
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: https
+    nodePort: 32346
+    port: 443
+    protocol: TCP
+    targetPort: https
+  selector:
+    app.kubernetes.io/component: router
+    app.kubernetes.io/instance: foundry-hosted-agents-93b164bb5b1b
+    app.kubernetes.io/name: foundry-hosted-agents
+  sessionAffinity: None
+  type: LoadBalancer
+status:
+  loadBalancer:
+    ingress:
+    - ip: 20.94.113.79
+      ipMode: VIP
+```
+> [!tip]
+> **Requirement:** `foundry-router` has an assigned load balancer IP
+---
 > [!tip]
 > `setup.sh` assigns **Azure Kubernetes Service RBAC Cluster Admin** on the AKS cluster to the current deployer; other operators need an appropriate AKS Azure RBAC role to run these checks.
 
-### Check agent status, diagnostics, and invoke test
+### Validate the agent
 
-After deployment, inspect the hosted-agent status and run diagnostics:
+After deployment, check the hosted agent's runtime status:
 
+- Inspect agent status, diagnostics, and invocation:
 ```bash
 # Check hosted-agent status and confirm the JSON output includes instance_identity.principal_id
 azd ai agent show --output json
-
-# Check agent readiness and diagnostics (diagnostics do not test model invocation)
-azd ai agent doctor
 ```
+Sample output:
+```text
+{
+  "object": "agent.version",
+  "id": "foundry-agent-on-aks:1",
+  "name": "foundry-agent-on-aks",
+  "version": "1",
+  "description": "A basic Agent Framework agent hosted by Foundry.",
+  "metadata": {
+    "enableVnextExperience": "true",
+    "tags": "[\"Agent Framework\",\"Foundry Agent Hosting On AKS\",\"Azure AI AgentServer\",\"Responses Protocol\",\"Streaming\"]"
+  },
+  "created_at": 1798600150,
+  "definition": {
+    "container_configuration": {
+      "image": "acragenthost17fcbb.azurecr.io/foundry-agent-on-aks/foundry-agent-on-aks-foundry-on-aks:azd-deploy-1798600060"
+    },
+    "container_protocol_versions": [],
+    "cpu": "0.5",
+    "environment_variables": {
+      "AI_MODEL_DEPLOYMENT_NAME": "gpt-5.4-mini",
+      "APIM_GATEWAY_URL": "https://apim-agenthost-17fcbb.azure-api.net/foundry-aks",
+      "MODEL_ROUTING": "gateway",
+      "PYTHONNOUSERSITE": "1"
+    },
+    "kind": "hosted",
+    "memory": "1Gi",
+    "protocol_versions": [
+      {
+        "protocol": "responses",
+        "version": "2.0.0"
+      }
+    ]
+  },
+  "status": "active",
+  "instance_identity": {
+    "principal_id": "cecdca0e-9744-4015-a4bf-147192bf512e",
+    "client_id": "cecdca0e-9744-4015-a4bf-147192bf512e"
+  },
+  "blueprint": {
+    "principal_id": "6dfaade6-7294-40be-8230-5bc2998da24e",
+    "client_id": "ecc0960f-fa88-4660-8619-306ea644c91d"
+  },
+  "blueprint_reference": {
+    "type": "ManagedAgentIdentityBlueprint",
+    "blueprint_id": "foundry-agent-on-aks-b5447"
+  },
+  "agent_guid": "b5447d5f-753c-401d-8d35-95710c0ee849",
+  "playground_url": "https://ai.azure.com/nextgen/r/Yk5jghsjSqKzNA9G7FAOzA,rg-agenthost-workshop,,foundry-aks-17fcbb,agent-project/build/agents/foundry-agent-on-aks/build?version=1",
+  "agent_endpoints": {
+    "responses": "https://foundry-aks-17fcbb.services.ai.azure.com/api/projects/agent-project/agents/foundry-agent-on-aks/endpoint/protocols/openai/responses?api-version=v1"
+  }
+}
+```
+> [!tip]
+> Confirm the JSON output includes **`instance_identity.principal_id`**
 
 > [!important]
 > **Model access note:**
 > - This module defaults to `MODEL_ROUTING="gateway"`, so the agent calls models through APIM (`/foundry-aks`) and APIM authenticates to the new Foundry account with its system-assigned identity; you do not need to assign a model role to `instance_identity.principal_id`.
 > - If you switch to direct Foundry calls instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
 
-Once RBAC has propagated and `azd ai agent doctor` reports no blocking failures, run a multi-turn invocation test and inspect the logs:
+---
+
+- Check agent readiness and diagnostics (diagnostics do not test model invocation):
+```bash
+azd ai agent doctor
+```
+---
+- Verify agent execution:
+
+Once `azd ai agent doctor` reports no blocking failures, run a multi-turn invocation test and inspect the logs:
 
 ```bash
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
+```
+The second reply should include `ORCHID`, confirming that the agent is running and the session preserved conversation context.
 
+```bash
 # Inspect system and console logs using the session ID returned above
 azd ai agent monitor --session-id "<session-id>" --type system --tail 100
 azd ai agent monitor --session-id "<session-id>" --type console --tail 100
 ```
 
-The second reply should include `ORCHID`, confirming that the agent is running on AKS and that the Foundry session preserved conversation context. Also check the agent logs and APIM diagnostics to confirm the request used `/foundry-aks` and reached the new project; provisioning success alone does not prove this.
+Also check the agent logs and APIM diagnostics to confirm the request went through APIM's `/foundry-aks` endpoint and reached the new project. You should see an entry similar to:
+```text
+HTTP Request: POST https://apim-agenthost-17fcbb.azure-api.net/foundry-aks/openai/v1/responses "HTTP/1.1 200 OK"
+```
+
+---
+- Verify the agent is running on BYO-AKS (rather than Foundry-managed infrastructure):
+
+Check the namespaces in your BYO-AKS cluster:
+```bash
+kubectl get ns
+```
+
+Sample output:
+```text
+NAME                               STATUS   AGE
+default                            Active   17h
+foundry-agent-project-378f0f3432   Active   17h
+foundry-system                     Active   17h
+kube-node-lease                    Active   17h
+kube-public                        Active   17h
+kube-system                        Active   17h
+```
+> [!tip]
+> You should see a namespace similar to `foundry-agent-project-xxxxxxxxxx`
+
+Check the pods running in the `foundry-agent-project-xxxxxxxxxx` namespace:
+```bash
+kubectl get pods -n foundry-agent-project-xxxxxxxxxx
+```
+
+Sample output:
+```text
+NAME                                                              READY   STATUS    RESTARTS   AGE
+sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6   3/3     Running   0          2m3s
+```
+
+Inspect the pod details:
+```bash
+kubectl describe pod sbx-xxxxx -n foundry-agent-project-xxxxxxxxxx
+```
+
+Sample detailed output:
+```text
+Name:                 sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6
+Namespace:            foundry-agent-project-378f0f3432
+Priority:             0
+Priority Class Name:  foundry-sandbox-workload
+Runtime Class Name:   kata-vm-isolation
+Service Account:      foundry-agent-sandbox
+Node:                 aks-sandbox-72039573-vmss000001/10.40.4.5
+Start Time:           Wed, 30 Dec 2026 04:08:32 +0000
+Labels:               agents.ai.azure.com/sandbox=sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd5894b55
+                      agents.ai.azure.com/scope=foundry-agent-project-378f0f3432
+                      agents.ai.azure.com/
+......
+Status:               Running
+SeccompProfile:       RuntimeDefault
+IP:                   10.244.1.233
+IPs:
+  IP:           10.244.1.233
+Controlled By:  ReplicaSet/sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd5894b55-5f7448cff5
+Containers:
+  foundry-sandbox-agent:
+......
+Events:
+  Type     Reason                 Age                  From               Message
+  ----     ------                 ----                 ----               -------
+  Normal   Scheduled              3m2s                 default-scheduler  Successfully assigned foundry-agent-project-378f0f3432/sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6 to aks-sandbox-72039573-vmss000001
+......
+  Normal   Pulled                 3m1s                 kubelet            spec.containers{agent}: Container image "acragenthost17fcbb.azurecr.io/foundry-agent-on-aks/foundry-agent-on-aks-foundry-on-aks@sha256:a225200663af51526c4bc974c170333ffcb5cf8f1ad47ecbff4809b513ca01ce" already present on machine and can be accessed by the pod
+......
+```
+> [!tip]
+> Clear evidence proves the **agent is running on BYO-AKS rather than Foundry-managed infrastructure**:
+> - `Priority Class Name` and `Runtime Class Name` (`kata-vm-isolation`)
+> - `Node`: explicitly points to a node in your BYO-AKS cluster (including its subnet IP)
+> - `Pod IP`: falls within the `--pod-cidr` configured when creating BYO-AKS (see `setup.sh`)
+> - `Events`: explicitly shows the pod was scheduled to your BYO-AKS node (`Successfully assigned ... to aks-sandbox-72039573-vmss000001`)
 
 ## Clean up resources
 
-Local checks (no Azure resources created):
-
-```bash
-az bicep build --file ./resources.bicep --stdout > /dev/null
-az bicep build --file ./hosting-permissions.bicep --stdout > /dev/null
-az bicep build --file ./foundry.bicep --stdout > /dev/null
-az bicep build --file ./foundry-project.bicep --stdout > /dev/null
-az bicep build --file ./apim-gateway.bicep --stdout > /dev/null
-```
-
-Linux Bash checks (mocked Azure commands, no deployment):
-
-```bash
-bash -n ./setup.sh ./provision_aks.sh ./cleanup.sh
-python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
-```
 > [!important]
 > The resource group and shared resources also serve other modules: do not delete them as module cleanup.
 
@@ -342,8 +579,8 @@ python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 # Preview resolved resources without deleting anything.
 bash ./cleanup.sh
 
-# Execute deletions and permanent Foundry account purge.
-bash ./cleanup.sh --apply
+# Execute deletions and permanent Foundry account purge; type "delete foundry-on-aks" when prompted.
+bash ./cleanup.sh --execute
 ```
 
 ## Files in This Module

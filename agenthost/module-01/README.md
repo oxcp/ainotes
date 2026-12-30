@@ -55,7 +55,7 @@ The Foundry account ships with:
 
 ```bash
 export RESOURCE_GROUP="rg-agenthost-workshop"
-export LOCATION="westus3"
+export LOCATION="eastus2"
 ```
 
 ---

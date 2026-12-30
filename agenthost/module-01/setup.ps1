@@ -9,7 +9,7 @@
 
     Optional overrides (set environment variables before running):
       RESOURCE_GROUP   default: rg-agenthost-workshop
-      LOCATION         default: westus3
+      LOCATION         default: eastus2
       DEPLOYMENT_SN    default: random 6-hex suffix (equivalent to openssl rand -hex 3)
 
     Any other main.bicep parameter can be overridden by appending `key=value`
@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = $PSScriptRoot
 
 $ResourceGroup = if ([string]::IsNullOrEmpty($env:RESOURCE_GROUP)) { 'rg-agenthost-workshop' } else { $env:RESOURCE_GROUP }
-$Location = if ([string]::IsNullOrEmpty($env:LOCATION)) { 'westus3' } else { $env:LOCATION }
+$Location = if ([string]::IsNullOrEmpty($env:LOCATION)) { 'eastus2' } else { $env:LOCATION }
 
 # Random deployment suffix — feeds main.bicep's deploymentSN param, which
 # suffixes globally-unique resource names (matches README's openssl rand -hex 3).

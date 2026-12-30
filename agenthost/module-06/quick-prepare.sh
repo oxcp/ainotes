@@ -44,7 +44,7 @@ case "${1:-}" in
 esac
 
 export RESOURCE_GROUP="${RESOURCE_GROUP:-rg-agenthost-workshop}"
-export LOCATION="${LOCATION:-westus3}"
+export LOCATION="${LOCATION:-eastus2}"
 prefix="${ACA_SUBNET_PREFIX:-}"
 connection="${CUSTOMER_VNET_CONNECTION_NAME:-bloblink}"
 [[ "$RESOURCE_GROUP" =~ ^[A-Za-z0-9_.()-]+$ && "$RESOURCE_GROUP" != *. ]] || fail "Invalid RESOURCE_GROUP"

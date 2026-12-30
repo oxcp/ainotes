@@ -129,7 +129,7 @@ General checks:
 
 Sandbox checks:
 ✓ Sandbox group: sandbox-group-agenthost-7a5970
-✓ Region: westus3
+✓ Region: eastus2
 ✓ Sandbox group 'sandbox-group-agenthost-7a5970' exists in Azure
 ✓ Container Apps SandboxGroup Data Owner role assigned
 

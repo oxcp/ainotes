@@ -1,6 +1,6 @@
 targetScope = 'resourceGroup'
 
-param location string = 'westus3'
+param location string = 'eastus2'
 param deploymentSN string
 
 var prefix = 'foundry-aks'

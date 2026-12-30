@@ -142,11 +142,13 @@ bash ./setup.sh
 export AZURE_RESOURCE_GROUP='rg-agenthost-workshop'
 bash ./setup.sh --apply
 ```
+<details>
+<summary>需要更多参数输入，请展开查看 <code>setup.sh</code> 的完整参数输入说明</summary>
 
 [setup.sh](setup.sh) 采用 **显式输入参数 > 环境变量 > 内置默认值**。例如：
 1. 显式输入参数优先于环境变量，例如：
 ```bash
-bash ./setup.sh --no-apply --location westus3
+bash ./setup.sh --no-apply --location eastus2
 bash ./setup.sh --help
 ```
 完整的可覆盖的参数如下：
@@ -155,7 +157,7 @@ bash ./setup.sh --help
 bash ./setup.sh --apply \
     --subscription-id '<subscription-id>' \
     --resource-group 'rg-agenthost-workshop' \
-    --location 'westus3' \
+    --location 'eastus2' \
     --kubernetes-version '1.36.3' \
     --system-node-vm-size 'Standard_D4ds_v7' \
     --sandbox-node-vm-size 'Standard_D8ds_v7' \
@@ -181,6 +183,8 @@ APPLY=true bash ./setup.sh
 | `--apply` / `--no-apply` | `APPLY` | `false` |
 
 `APPLY` 接受 `true` 或 `false`（不区分大小写）。即使 `APPLY=true`，显式传入 `--no-apply` 仍会强制仅预览。没有传入部署开关、也没有设置相应环境变量时，脚本只显示解析后的配置，不调用 Azure。
+
+</details>
 
 > [!tip]
 > `setup.sh` 完成以下部署动作：
@@ -254,9 +258,9 @@ azd deploy --no-prompt
 > - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
 > - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
 
-## Azure 上的验证
+## 验证
 
-部署完成后查看 `azd show`，然后将 AKS 凭据写入独立文件，避免覆盖常用 kubeconfig：
+将 AKS 凭据写入独立文件，避免覆盖常用 kubeconfig：
 
 ```bash
 aks_id="$(azd env get-value AKS_RESOURCE_ID)"
@@ -268,68 +272,297 @@ export KUBECONFIG="$PWD/.azure/foundry-aks-kubeconfig"
 az aks get-credentials --subscription "$subscription_id" --resource-group "$resource_group" \
     --name "$aks_name" --file "$KUBECONFIG"
 kubelogin convert-kubeconfig -l azurecli
+```
+### 验证基础设施
+- 检查节点：
+```bash
 kubectl get nodes -l agents.ai.azure.com/sandbox-node=true
+```
+类似输出：
+```text
+NAME                              STATUS   ROLES    AGE   VERSION
+aks-sandbox-72039573-vmss000001   Ready    <none>   97m   v1.36.3
+```
+> [!tip]
+> **要求**： 沙箱节点 Ready
+---
+- 检查 `kata-vm-isolation` runtimeclass：
+```bash
 kubectl get runtimeclass kata-vm-isolation
-kubectl -n foundry-system get svc foundry-router -o yaml
+```
+类似输出：
+```text
+NAME                HANDLER   AGE
+kata-vm-isolation   kata      17h
+```
+> [!tip]
+> **要求**：存在 Kata runtime class
+---
+- 检查 `foundry-system` 命名空间中 Pod 的运行状态：
+```bash
 kubectl -n foundry-system get pods
 ```
-
-**要求：**
-- 沙箱节点 Ready
-- 存在 Kata runtime class
-- Foundry 系统 Pod 健康且 router 已获得负载均衡 IP
-
+类似输出：
+```text
+NAME                                            READY   STATUS    RESTARTS   AGE
+foundry-activity-service-f979687b4-hnbqf        1/1     Running   0          11h
+foundry-certificate-manager-bb95c9cd9-dsb8g     1/1     Running   0          11h
+foundry-certificate-manager-bb95c9cd9-t46p9     1/1     Running   0          11h
+foundry-controller-56dfbd7b64-drx8v             1/1     Running   0          96m
+foundry-controller-56dfbd7b64-k92rv             1/1     Running   0          96m
+foundry-egress-proxy-hn9fv                      1/1     Running   0          96m
+foundry-identity-proxy-cb9c6458c-4ttd6          1/1     Running   0          11h
+foundry-identity-proxy-cb9c6458c-6ch4g          1/1     Running   0          11h
+foundry-node-agent-srq64                        2/2     Running   0          96m
+foundry-router-84d6487d69-gkf7v                 1/1     Running   0          11h
+foundry-router-84d6487d69-q872r                 1/1     Running   0          11h
+foundry-router-84d6487d69-szp6f                 1/1     Running   0          11h
+foundry-system-log-collector-vxg2r              1/1     Running   0          9m43s
+foundry-telemetry-controller-557b99476c-5zsrf   1/1     Running   0          11h
+foundry-telemetry-controller-557b99476c-tct7t   1/1     Running   0          11h
+foundry-user-telemetry-cx5nr                    1/1     Running   0          9m47s
+```
+> [!tip]
+> **要求**：Foundry 系统 Pod 健康
+---
+- 检查 `foundry-router` 服务：
+```bash
+kubectl -n foundry-system get svc foundry-router -o yaml
+```
+应看到类似输出：
+```text
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    meta.helm.sh/release-name: foundry-hosted-agents-93b164bb5b1b
+    meta.helm.sh/release-namespace: foundry-system
+    service.beta.kubernetes.io/azure-allowed-service-tags: AzureCloud
+  creationTimestamp: "2026-12-29T10:21:33Z"
+  finalizers:
+  - service.kubernetes.io/load-balancer-cleanup
+  labels:
+    app.kubernetes.io/component: router
+    app.kubernetes.io/instance: foundry-hosted-agents-93b164bb5b1b
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: foundry-hosted-agents
+    app.kubernetes.io/part-of: foundry-hosted-agents
+    helm.sh/chart: foundry-hosted-agents-0.5.5
+  name: foundry-router
+  namespace: foundry-system
+  resourceVersion: "4745"
+  uid: 96795ea3-5e43-4e55-8985-79dc31ecacba
+spec:
+  allocateLoadBalancerNodePorts: true
+  clusterIP: 10.81.89.113
+  clusterIPs:
+  - 10.81.89.113
+  externalTrafficPolicy: Local
+  healthCheckNodePort: 31258
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: https
+    nodePort: 32346
+    port: 443
+    protocol: TCP
+    targetPort: https
+  selector:
+    app.kubernetes.io/component: router
+    app.kubernetes.io/instance: foundry-hosted-agents-93b164bb5b1b
+    app.kubernetes.io/name: foundry-hosted-agents
+  sessionAffinity: None
+  type: LoadBalancer
+status:
+  loadBalancer:
+    ingress:
+    - ip: 20.94.113.79
+      ipMode: VIP
+```
+> [!tip]
+> **要求**：foundry-router 已获得负载均衡 IP
+---
 > [!tip]
 > `setup.sh` 已为当前部署者授予 AKS 上的 **Azure Kubernetes Service RBAC Cluster Admin** 角色；若使用其他操作者账号执行检查，需另行授予相应的 AKS Azure RBAC 角色。
 
-### 查看 Agent 状态、诊断与调用测试
+### 验证 Agent
+部署完成后，检查托管 Agent 运行状态：
 
-部署完成后，检查托管 Agent 状态并运行诊断：
-
+- 查看 Agent 状态、诊断与调用测试
 ```bash
 # 查看托管 Agent 状态，确认 JSON 输出中包含 instance_identity.principal_id
 azd ai agent show --output json
-
-# 检查 Agent 就绪状态与诊断信息（诊断不会测试模型调用）
-azd ai agent doctor
 ```
+得到类似输出：
+```text
+{
+  "object": "agent.version",
+  "id": "foundry-agent-on-aks:1",
+  "name": "foundry-agent-on-aks",
+  "version": "1",
+  "description": "A basic Agent Framework agent hosted by Foundry.",
+  "metadata": {
+    "enableVnextExperience": "true",
+    "tags": "[\"Agent Framework\",\"Foundry Agent Hosting On AKS\",\"Azure AI AgentServer\",\"Responses Protocol\",\"Streaming\"]"
+  },
+  "created_at": 1798600150,
+  "definition": {
+    "container_configuration": {
+      "image": "acragenthost17fcbb.azurecr.io/foundry-agent-on-aks/foundry-agent-on-aks-foundry-on-aks:azd-deploy-1798600060"
+    },
+    "container_protocol_versions": [],
+    "cpu": "0.5",
+    "environment_variables": {
+      "AI_MODEL_DEPLOYMENT_NAME": "gpt-5.4-mini",
+      "APIM_GATEWAY_URL": "https://apim-agenthost-17fcbb.azure-api.net/foundry-aks",
+      "MODEL_ROUTING": "gateway",
+      "PYTHONNOUSERSITE": "1"
+    },
+    "kind": "hosted",
+    "memory": "1Gi",
+    "protocol_versions": [
+      {
+        "protocol": "responses",
+        "version": "2.0.0"
+      }
+    ]
+  },
+  "status": "active",
+  "instance_identity": {
+    "principal_id": "cecdca0e-9744-4015-a4bf-147192bf512e",
+    "client_id": "cecdca0e-9744-4015-a4bf-147192bf512e"
+  },
+  "blueprint": {
+    "principal_id": "6dfaade6-7294-40be-8230-5bc2998da24e",
+    "client_id": "ecc0960f-fa88-4660-8619-306ea644c91d"
+  },
+  "blueprint_reference": {
+    "type": "ManagedAgentIdentityBlueprint",
+    "blueprint_id": "foundry-agent-on-aks-b5447"
+  },
+  "agent_guid": "b5447d5f-753c-401d-8d35-95710c0ee849",
+  "playground_url": "https://ai.azure.com/nextgen/r/Yk5jghsjSqKzNA9G7FAOzA,rg-agenthost-workshop,,foundry-aks-17fcbb,agent-project/build/agents/foundry-agent-on-aks/build?version=1",
+  "agent_endpoints": {
+    "responses": "https://foundry-aks-17fcbb.services.ai.azure.com/api/projects/agent-project/agents/foundry-agent-on-aks/endpoint/protocols/openai/responses?api-version=v1"
+  }
+}
+```
+> [!tip]
+> 确认 JSON 输出中包含 **instance_identity.principal_id**
 
 > [!important]
 > **模型访问权限说明：** 
 > - 本模块默认 `MODEL_ROUTING="gateway"`，Agent 通过 APIM（`/foundry-aks`）调用模型，由 APIM 系统分配身份向新 Foundry 账户认证，因此无需为 `instance_identity.principal_id` 单独分配模型角色。
 > - 若改为直连 Foundry 模型而非经过 APIM，需按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
 
-待 RBAC 生效且 `azd ai agent doctor` 无阻塞错误后，发起多轮会话测试并查看日志：
+---
+
+- 检查 Agent 就绪状态与诊断信息（诊断不会测试模型调用）:
+```bash
+azd ai agent doctor
+```
+---
+- 验证 Agent 运行
+
+确保 `azd ai agent doctor` 无阻塞错误后，发起多轮会话测试并查看日志：
 
 ```bash
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
+```
+第二轮回复应包含 `ORCHID`，证明 Agent 已运行且会话保留了上下文。
 
+```bash
 # 使用上一步返回的 session ID 查看系统与控制台日志
 azd ai agent monitor --session-id "<session-id>" --type system --tail 100
 azd ai agent monitor --session-id "<session-id>" --type console --tail 100
 ```
 
-第二轮回复应包含 `ORCHID`，证明 Agent 已在 AKS 上运行且 Foundry 会话保留了上下文。同时检查 Agent 日志及 APIM 诊断，确认请求经过 `/foundry-aks` 并到达新项目；仅凭资源部署成功无法证明调用链正常。
+同时检查 Agent 日志及 APIM 诊断，确认请求经过 APIM 的 `/foundry-aks` 端点，并到达新项目。应该在日志中看到类似：
+```text
+HTTP Request: POST https://apim-agenthost-17fcbb.azure-api.net/foundry-aks/openai/v1/responses "HTTP/1.1 200 OK"
+```
+
+---
+ - 验证 Agent 运行在 BYO-AKS 中（而不是 Foundry 自托管的运行环境）
+
+检查当前 BYO-AKS 中的 namespace：
+```bash
+kubectl get ns
+```
+
+输出类似：
+```text
+ NAME                               STATUS   AGE
+default                            Active   17h
+foundry-agent-project-378f0f3432   Active   17h
+foundry-system                     Active   17h
+kube-node-lease                    Active   17h
+kube-public                        Active   17h
+kube-system                        Active   17h
+```
+> [!tip]
+> 应该看到类似 `foundry-agent-project-xxxxxxxxxx` 的namespace
+
+检查 `foundry-agent-project-xxxxxxxxxx` namespace 中运行的pod：
+```bash
+kubectl get pods -n foundry-agent-project-xxxxxxxxxx
+```
+
+类似输出：
+```text
+NAME                                                              READY   STATUS    RESTARTS   AGE
+sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6   3/3     Running   0          2m3s
+```
+
+检查 Pod 的详细细节：
+```bash
+kubectl describe pod sbx-xxxxx -n foundry-agent-project-xxxxxxxxxx
+```
+
+类似的详细输出：
+```text
+Name:                 sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6
+Namespace:            foundry-agent-project-378f0f3432
+Priority:             0
+Priority Class Name:  foundry-sandbox-workload
+Runtime Class Name:   kata-vm-isolation
+Service Account:      foundry-agent-sandbox
+Node:                 aks-sandbox-72039573-vmss000001/10.40.4.5
+Start Time:           Wed, 30 Dec 2026 04:08:32 +0000
+Labels:               agents.ai.azure.com/sandbox=sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd5894b55
+                      agents.ai.azure.com/scope=foundry-agent-project-378f0f3432
+                      agents.ai.azure.com/
+......
+Status:               Running
+SeccompProfile:       RuntimeDefault
+IP:                   10.244.1.233
+IPs:
+  IP:           10.244.1.233
+Controlled By:  ReplicaSet/sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd5894b55-5f7448cff5
+Containers:
+  foundry-sandbox-agent:
+......
+Events:
+  Type     Reason                 Age                  From               Message
+  ----     ------                 ----                 ----               -------
+  Normal   Scheduled              3m2s                 default-scheduler  Successfully assigned foundry-agent-project-378f0f3432/sbx-6f8d89228a6e437f8a5c2ccde6-a39b51ada183063e90b21e7bd58mqhv6 to aks-sandbox-72039573-vmss000001
+......
+  Normal   Pulled                 3m1s                 kubelet            spec.containers{agent}: Container image "acragenthost17fcbb.azurecr.io/foundry-agent-on-aks/foundry-agent-on-aks-foundry-on-aks@sha256:a225200663af51526c4bc974c170333ffcb5cf8f1ad47ecbff4809b513ca01ce" already present on machine and can be accessed by the pod
+......
+```
+> [!tip]
+> 能看到有明确的信息，证明 **Agent 运行于 BYO-AKS，而不是 Foundry 自己托管的基础设施中**：
+> - Priority Class Name 和 Runtime Class Name （kata-vm-isolation）
+> - Node：明确指明是 BYO-AKS 中的节点（包括节点IP）
+> - Pod IP：明确落入创建 BYO-AKS 时指定的 `--pod-cidr`(查看 `setup.sh`)
+> - Event：明确说明 Pod 被指派到 BYO-AKS 的节点 （Successfully assigned ... to aks-sandbox-72039573-vmss000001）
+
 
 ## 清理资源
 
-本地检查（不创建 Azure 资源）：
-
-```bash
-az bicep build --file ./resources.bicep --stdout > /dev/null
-az bicep build --file ./hosting-permissions.bicep --stdout > /dev/null
-az bicep build --file ./foundry.bicep --stdout > /dev/null
-az bicep build --file ./foundry-project.bicep --stdout > /dev/null
-az bicep build --file ./apim-gateway.bicep --stdout > /dev/null
-```
-
-Linux Bash 检查（使用模拟 Azure 命令，不实际部署）：
-
-```bash
-bash -n ./setup.sh ./provision_aks.sh ./cleanup.sh
-python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
-```
 > [!important]
 > 资源组和共享资源还供其他模块使用：不要将它们作为本模块清理对象。
 
@@ -344,8 +577,8 @@ python3 -m unittest discover -s tests -p 'test_module02_foundry_aks.py'
 # 仅预览解析出的资源名称，不执行删除。
 bash ./cleanup.sh
 
-# 执行删除，并永久 purge Foundry 账户（不可恢复）。
-bash ./cleanup.sh --apply
+# 执行删除，并永久 purge Foundry 账户（不可恢复）；提示时输入 delete foundry-on-aks 确认。
+bash ./cleanup.sh --execute
 ```
 
 ## 本模块中的文件
