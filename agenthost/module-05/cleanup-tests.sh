@@ -295,4 +295,18 @@ if CONFIRM='delete rg-agenthost-workshop' run --execute --purge-foundry maybe; t
 fi
 no_delete
 
+scenario=foundry-on-aks-cluster-blocks-cleanup
+setup
+change_state '.clusters += [{"name":"aks-foundry-aks-fixture", "nodeResourceGroup":"MC_rg_aks-foundry-aks-fixture_eastus2"}]'
+if run; then
+  exit 1
+fi
+grep -q 'module-02/foundry-on-aks/cleanup.sh --execute' "$tmp/output"
+no_delete
+if CONFIRM='delete rg-agenthost-workshop' run --execute --purge-foundry no; then
+  exit 1
+fi
+grep -q 'aks-foundry-aks-fixture' "$tmp/output"
+no_delete
+
 printf 'PASS: Module-05 cleanup offline tests\n'

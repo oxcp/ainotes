@@ -81,8 +81,8 @@ Recap the three solutions, review selection guidance, cost optimization, and pro
 
 > [!WARNING]
 > - **Do not release resources yet if you plan to continue with Module-06.** Module-06 depends on the shared infrastructure created by Modules 01–04.
-> - If you deployed **Module-02 Option 2 (Foundry on AKS)**, first run [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh) (`--execute`, typing `delete foundry-on-aks` when prompted) to delete and permanently purge `foundry-aks-<SN>` and remove `aks-foundry-aks-<SN>` and its dedicated snapshot resources before deleting the resource group.
 > - If you are not continuing with Module-06, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
+>   - If you deployed **Module-02 Option 2 (Foundry on AKS)**, first run [module-02/foundry-on-aks/cleanup.sh](../module-02/foundry-on-aks/cleanup.sh) (`--execute`, typing `delete foundry-on-aks` when prompted) to delete and permanently purge `foundry-aks-<SN>` and remove `aks-foundry-aks-<SN>` and its dedicated snapshot resources. If you run this module's [cleanup.sh](./cleanup.sh) directly while `aks-foundry-aks-<SN>` is still present, it will refuse to proceed and prompt you to complete the `module-02/foundry-on-aks` cleanup first.
 > - If you have started or completed Module-06, first run [cleanup.sh](../module-06/cleanup.sh) following the [Module-06 cleanup instructions](../module-06/readme.md). After it succeeds, run this module's [cleanup.sh](./cleanup.sh) to release Modules 01–04 resources.
 
 Run the commands from the `agenthost` directory in a Bash environment signed in to Azure. First confirm the subscription and preview the cleanup plan:

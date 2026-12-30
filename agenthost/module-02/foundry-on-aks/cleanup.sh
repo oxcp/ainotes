@@ -45,6 +45,20 @@ fail() {
   exit 1
 }
 
+format_duration() {
+  local total_seconds="$1"
+  local hours=$(( total_seconds / 3600 ))
+  local minutes=$(( (total_seconds % 3600) / 60 ))
+  local seconds=$(( total_seconds % 60 ))
+  if (( hours > 0 )); then
+    printf '%dh %dm %ds' "$hours" "$minutes" "$seconds"
+  elif (( minutes > 0 )); then
+    printf '%dm %ds' "$minutes" "$seconds"
+  else
+    printf '%ds' "$seconds"
+  fi
+}
+
 usage() {
   cat <<'USAGE'
 Usage: bash cleanup.sh [options]
@@ -322,6 +336,10 @@ IFS= read -r confirmation || fail "Confirmation required"
 confirmation="${confirmation#"${confirmation%%[![:space:]]*}"}"
 confirmation="${confirmation%"${confirmation##*[![:space:]]}"}"
 [[ "$confirmation" == "delete foundry-on-aks" ]] || fail "Confirmation did not match; nothing deleted"
+
+start_epoch="$(date +%s)"
+start_timestamp="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo "Started at: $start_timestamp"
 
 # ── Step 1: Delete nested Foundry projects, then Foundry account ──────────────
 echo ""
@@ -720,5 +738,12 @@ if [[ -n "$ACCOUNT" ]]; then
   fi
 fi
 
+end_epoch="$(date +%s)"
+end_timestamp="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+elapsed_formatted="$(format_duration $(( end_epoch - start_epoch )))"
+
 echo ""
 echo "Cleanup completed. Shared module-01 resources in '$RG' were preserved."
+echo "Started at   : $start_timestamp"
+echo "Finished at  : $end_timestamp"
+echo "Total elapsed: $elapsed_formatted"

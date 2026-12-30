@@ -35,14 +35,35 @@ Personal OAuth 会以连接的 GitHub 用户身份调用，并请求宽泛的 `r
 
    ```text
    请先读 connected-services 及其 GitHub 说明。只通过已连接的 GitHub 服务
-   GET /repos/Azure/cetirun/releases/tags/v0.2.4，返回 tag_name、published_at 和 html_url。
-   不访问其他仓库，不写入，不用普通网页搜索替代。若不可用，请说明错误并停止。
+   GET /user，查询当前授权账号，只在回答中返回 login 和 html_url。
+   不查询仓库或其他账号，不写入，不用普通网页搜索替代。若不可用，请说明错误并停止。
    ```
 
-4. 对照[官方发布页](https://github.com/Azure/cetirun/releases/tag/v0.2.4)核验标签和时间，并在工具调用记录中确认走了连接服务。该公开资源不验证私有仓库权限；本练习只验连接调用路径，不代表获得了细粒度授权。
-5. 清理时先在 **Identities** 对本 Agent 选择 **Remove access**。再到 **Connections** 检查此授权是否仍被其他 Agent 使用；只有无人使用时才移除专用连接。若不再需要 GitHub OAuth 授权，另到 GitHub **Settings → Applications → Authorized OAuth Apps** 撤销该 OAuth App 的授权。解绑或删除 Portal 中的连接都不会撤销 GitHub 侧的同意。
+4. 将返回的 `login` 和 `html_url` 与本次连接的 GitHub 账号及其主页对照，并在工具调用记录中确认通过 GitHub 连接执行了 `GET /user`。
+5. 继续练习两个只读查询。选择组织允许用于实验的账号和仓库，避免展示敏感仓库名或提交信息。可以分别在新对话中发送：
 
-官方参考：[Authorize personal GitHub access](https://azure.github.io/cetirun/docs/guides/agent-identity/#authorize-personal-github-access) · [Register GitHub and Google providers](https://azure.github.io/cetirun/docs/operations/identity-providers/#github-personal-oauth)
+   **列出我的仓库**
+
+   ```text
+   列出当前授权账号拥有的仓库，在回答中展示每个仓库的 full_name 和 html_url。
+   如需分页，请继续读取各页；若未能读取全部，说明已返回的范围，不要声称列表完整。
+   不访问仓库内容或修改任何内容，不用普通网页搜索替代；若不可用，请说明错误并停止。
+   ```
+
+   **查看指定分支的最近提交**：将 `<owner>`、`<repo-xxx>` 和 `<branch-xxx>` 替换为实际仓库所有者、仓库名和分支名。
+
+   ```text
+   列出 <repo-xxx> 的 <branch-xxx> 分支最近 3 次 commit，
+   在回答中展示每次提交的 SHA、提交时间、提交说明首行和链接。
+   如果不足 3 次，就展示实际数量；不要访问其他仓库或修改任何内容。
+   不用普通网页搜索替代；若仓库或分支不可访问，请说明错误并停止，不要编造结果。
+   ```
+
+   在 GitHub 网页中分别对照账号的仓库列表和指定分支的提交历史，同时核对工具调用记录。若账号没有仓库或分支提交不足 3 次，以实际结果为准；若权限或组织策略阻止访问，记录错误，不要扩大授权来强行完成。
+
+6. 清理时先在 **Identities** 对本 Agent 选择 **Remove access**。再到 **Connections** 检查此授权是否仍被其他 Agent 使用；只有无人使用时才移除专用连接。若不再需要 GitHub OAuth 授权，另到 GitHub **Settings → Applications → Authorized OAuth Apps** 撤销该 OAuth App 的授权。解绑或删除 Portal 中的连接都不会撤销 GitHub 侧的同意。
+
+官方参考：[Authorize personal GitHub access](https://azure.github.io/cetirun/docs/guides/agent-identity/#authorize-personal-github-access) · [Register GitHub and Google providers](https://azure.github.io/cetirun/docs/operations/identity-providers/#github-personal-oauth) · [Get the authenticated user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) · [List repositories](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) · [List commits](https://docs.github.com/en/rest/commits/commits#list-commits)
 
 ## 实验 7｜运营巡检：模型、预算与 Agent 状态
 
@@ -95,6 +116,8 @@ Personal OAuth 会以连接的 GitHub 用户身份调用，并请求宽泛的 `r
 官方参考：[Operations 总览](https://azure.github.io/cetirun/docs/operations/) · [Administer Agents](https://azure.github.io/cetirun/docs/operations/agent-lifecycle/) · [Troubleshooting](https://azure.github.io/cetirun/docs/operations/troubleshooting/) · [Budgets and spend](https://azure.github.io/cetirun/docs/operations/budgets/) · [Troubleshoot your Agent](https://azure.github.io/cetirun/docs/guides/troubleshooting/)
 
 ## 课后清理
+
+若继续选做[实验 9：Azure Identity](./azure-identity.md)，请先完成该实验及其授权清理，再按下表处置 Agent 和平台。
 
 | 你的环境 | 操作 |
 | --- | --- |

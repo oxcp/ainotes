@@ -136,6 +136,10 @@ clusters='[]'
 if [[ "$group" != '[]' ]]; then
   clusters="$(az_call aks list --resource-group "$resource_group" -o json)" || fail "Cannot list AKS"
 fi
+foundry_aks_name="aks-foundry-aks-${sn}"
+if jq -e --arg name "$foundry_aks_name" 'any(.[]; (.name|ascii_downcase)==($name|ascii_downcase))' <<<"$clusters" >/dev/null; then
+  fail "Foundry-on-AKS cluster '$foundry_aks_name' still exists in '$resource_group'. Run 'bash module-02/foundry-on-aks/cleanup.sh --execute' first so Foundry BYO-AKS is disconnected in the right order."
+fi
 cluster="$(jq -ce --arg name "$aks_name" '
   [ .[] | select((.name|ascii_downcase)==($name|ascii_downcase)) ] |
   if length<=1 then . else error("Duplicate AKS") end' <<<"$clusters")" || fail "Invalid AKS inventory"

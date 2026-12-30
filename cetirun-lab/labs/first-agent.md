@@ -14,6 +14,8 @@
 | Use shared models / Default model | 开启共享模型，选 **(automatic)** 或讲师指定的模型 |
 | Use GitHub Copilot / Enable Microsoft Entra Agent Identity | 本实验均不需要，若可选则关闭；其他可选凭据留空 |
 
+若计划选做[实验 9：Azure Identity](./azure-identity.md)，请先确认平台和团队策略满足该实验的前提，再在创建时开启 **Enable Microsoft Entra Agent Identity**。此身份只能在创建 Agent 时启用；不要为此删除已有工作实例。
+
 4. 查看 `Pending → Provisioning → Ready`。点击实例，选侧栏 **Agent UI**，Portal 会自动登录 Hermes Webapp。入口会在当前标签页打开，建议另留一个 Portal 标签页用于 **Terminal**。
 5. 发消息：`请只回复：值班助手已就绪。` 能收到模型回复才算完成；`Ready` 只说明实例已经运行。
 

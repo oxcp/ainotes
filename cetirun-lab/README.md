@@ -2,15 +2,16 @@
 
 一条告警里同时出现了发布记录和超时错误。它们有因果关系吗？本实验用一组模拟日志，让 Agent 整理证据、写交接单，再把处理方法做成可复用的 Skill。最后暂停并恢复 Agent，看看下一班还能拿到什么。
 
-**已有环境的学员从实验 1 开始**，只需浏览器、获准登录的 Microsoft Entra 账号和支持 Hermes、共享模型及 Terminal 的 CetiRun Portal。全程只需一个 Agent，不需要集群权限、个人模型密钥或共享 Skills 存储。
+**已有环境的学员从实验 1 开始**，只需浏览器、获准登录的 Microsoft Entra 账号和支持 Hermes、共享模型及 Terminal 的 CetiRun Portal。基础实验只需一个 Agent，不需要集群权限、个人模型密钥或共享 Skills 存储。[实验 9](./labs/azure-identity.md) 另需已配置的 Agent Identity 和资源组授权。
 
 | 顺序 | 动手内容 | 预计时间 |
 | --- | --- | --- |
 | [实验 0](./labs/install.md) | 管理员用本目录的脚本安装、验收并开放登录 | 另计，取决于权限和资源供应 |
 | [实验 1–2](./labs/first-agent.md) | 登录、创建 Hermes、分析模拟告警、核对文件 | 15 分钟 |
 | [实验 3–4](./labs/skills.md) | 制作交接 Skill，用第二条告警验收；选做跨会话记忆 | 15 分钟 |
-| [实验 5–7](./labs/operations.md) | 暂停与恢复、检查模型和预算；选做 GitHub 只读查询，最后清理 | 15–25 分钟 |
+| [实验 5–7](./labs/operations.md) | 暂停与恢复、检查模型和预算；选做 GitHub 只读查询 | 15–25 分钟 |
 | [实验 8](./labs/operations.md) | 管理员只读排查 Agent 状态、Pod 与存储 | 选做，10–15 分钟；需要集群只读权限 |
+| [实验 9](./labs/azure-identity.md) | 用 Agent 的独立 Azure 身份查看实验资源组 | 选做，15–25 分钟；需要身份配置和资源组授权 |
 
 ## CetiRun 解决什么问题
 
@@ -38,6 +39,6 @@ flowchart LR
 
 同样的方法也能用于开发交接、知识查找和事件初筛：先限定可读数据，再要求给出依据，把变更操作留给人审批。
 
-新增的运营练习优先采用只读检查：学员在 Portal 对照模型、用量和状态，再整理有证据的交接记录；有集群权限的管理员可另做 Agent Conditions、Pod 和 PVC 的只读诊断。备份恢复、升级、容量规划和 ADX 监控也适合作为后续独立实验，但需要专用环境、管理员权限或预置遥测数据，不在本次练习中改动共享平台。
+新增的运营练习优先采用只读检查：学员在 Portal 对照模型、用量和状态，再整理有证据的交接记录；有集群权限的管理员可另做 Agent Conditions、Pod 和 PVC 的只读诊断。实验 9 则由资源所有者为 Agent 授予实验资源组的 Reader，完成后撤销本次授权。备份恢复、升级、容量规划和 ADX 监控也适合作为后续独立实验，但需要专用环境、管理员权限或预置遥测数据，不在本次练习中改动共享平台。
 
 **配套资料**：[本地演示文稿](./CetiRun-Agent-Runtime.pptx) 第 4–10 页讲架构和场景，第 14–20 页讲技能、记忆、隔离、身份、网关与运营。另见 [CetiRun 网站](https://azure.github.io/cetirun/)、[官方仓库](https://github.com/Azure/cetirun) 和 [v0.2.4 用户指南](https://github.com/Azure/cetirun/blob/v0.2.4/site/content/en/docs/user-guide/_index.md)。下文按安装脚本默认版本 `v0.2.4` 编写，按钮是否出现还取决于部署和 Team 策略。

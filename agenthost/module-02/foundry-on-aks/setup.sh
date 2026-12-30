@@ -17,6 +17,20 @@ fail() {
     exit 1
 }
 
+format_duration() {
+    local total_seconds="$1"
+    local hours=$(( total_seconds / 3600 ))
+    local minutes=$(( (total_seconds % 3600) / 60 ))
+    local seconds=$(( total_seconds % 60 ))
+    if (( hours > 0 )); then
+        printf '%dh %dm %ds' "$hours" "$minutes" "$seconds"
+    elif (( minutes > 0 )); then
+        printf '%dm %ds' "$minutes" "$seconds"
+    else
+        printf '%ds' "$seconds"
+    fi
+}
+
 usage() {
     cat <<'USAGE'
 Usage: bash setup.sh [options]
@@ -95,6 +109,10 @@ if [[ "$APPLY" == false ]]; then
     echo 'Preview only. Use --apply to provision billable resources.'
     exit 0
 fi
+
+start_epoch="$(date +%s)"
+start_timestamp="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo "Started at: $start_timestamp"
 
 for tool in az azd jq; do
     command -v "$tool" >/dev/null 2>&1 || fail "Required tool not found: $tool."
@@ -367,7 +385,14 @@ azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT "$acr_endpoint"
 azd env set AI_MODEL_DEPLOYMENT_NAME "gpt-5.4-mini"
 azd env set APIM_GATEWAY_URL "$gateway_url"
 
+end_epoch="$(date +%s)"
+end_timestamp="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+elapsed_formatted="$(format_duration $(( end_epoch - start_epoch )))"
+
 echo "Infrastructure provisioning and azd environment configuration completed."
 echo "Configured APIM gateway URL: $gateway_url"
 echo "Next step: stage ../agent-src to ./agent-src and run 'AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt' (see the 'Deploy the agent' section in README)."
 echo 'RBAC propagation can take several minutes before agent deployment or invocation succeeds.'
+echo "Started at   : $start_timestamp"
+echo "Finished at  : $end_timestamp"
+echo "Total elapsed: $elapsed_formatted"
