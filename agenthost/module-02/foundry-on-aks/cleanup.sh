@@ -371,17 +371,67 @@ if [[ -n "$ACCOUNT" ]]; then
       for conn_id in "${connection_ids[@]}"; do
         conn_name="${conn_id##*/}"
         echo "    Deleting project connection '${project_name}/${conn_name}'..."
-        az rest \
-          --method delete \
-          --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
-          --output none
+        conn_deleted=false
+        for (( attempt = 1; attempt <= 3; attempt++ )); do
+          if ! az rest --method get \
+              --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
+              --output none 2>/dev/null; then
+            conn_deleted=true
+            break
+          fi
+          if az rest \
+              --method delete \
+              --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
+              --output none; then
+            conn_deleted=true
+            break
+          fi
+          if (( attempt < 3 )); then
+            echo "    Connection delete attempt ${attempt}/3 failed (retrying in 10s)..."
+            sleep 10
+          fi
+        done
+        if [[ "$conn_deleted" != "true" ]]; then
+          fail "Failed to delete project connection '${project_name}/${conn_name}' after 3 attempts."
+        fi
       done
 
       echo "    Deleting Foundry project '${project_name}'..."
-      az rest \
-        --method delete \
-        --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
-        --output none
+      proj_delete_accepted=false
+      for (( attempt = 1; attempt <= 5; attempt++ )); do
+        proj_state="$(az rest --method get \
+          --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
+          --query properties.provisioningState \
+          --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+        if [[ -z "$proj_state" || "$proj_state" == "Deleting" ]]; then
+          proj_delete_accepted=true
+          break
+        fi
+        if az rest \
+            --method delete \
+            --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
+            --output none; then
+          proj_delete_accepted=true
+          break
+        fi
+        # GatewayTimeout often means ARM accepted the delete asynchronously; re-check state before retrying.
+        proj_state="$(az rest --method get \
+          --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
+          --query properties.provisioningState \
+          --output tsv 2>/dev/null | tr -d '\r\n' || true)"
+        if [[ -z "$proj_state" || "$proj_state" == "Deleting" ]]; then
+          echo "    Foundry project '${project_name}' delete is already in progress/completed."
+          proj_delete_accepted=true
+          break
+        fi
+        if (( attempt < 5 )); then
+          echo "    Foundry project delete attempt ${attempt}/5 failed (retrying in 10s)..."
+          sleep 10
+        fi
+      done
+      if [[ "$proj_delete_accepted" != "true" ]]; then
+        fail "Failed to initiate deletion of Foundry project '${project_name}' after 5 attempts."
+      fi
     done
 
     if (( ${#project_entries[@]} > 0 )); then
