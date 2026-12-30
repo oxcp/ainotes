@@ -185,9 +185,9 @@ APPLY=true bash ./setup.sh
 </details>
 
 > [!tip]
-> `setup.sh` performs the following provisioning steps:
+> A full successful run of `setup.sh` takes approximately **20 minutes** and performs the following provisioning steps:
 > - Reuses the VNet and BYO-AKS node subnet created in module-01, creates the AKS cluster, and assigns **Azure Kubernetes Service RBAC Cluster Admin** on AKS to the current deployer
-> - Deploys a dedicated Foundry account, project, and model deployment for this module
+> - Deploys a dedicated Foundry account, project, and model deployment for this module, and installs the Foundry Agent runtime components on BYO-AKS
 > - Configures the required managed identities (Hosting Identity and Workload Identity) and assigns the required RBAC roles
 > - Reuses the APIM instance created in module-01, configures a dedicated API and backend for this module, and grants permissions to invoke Foundry models
 > - Creates a dedicated storage account for this module along with the Private Link endpoint needed to access it

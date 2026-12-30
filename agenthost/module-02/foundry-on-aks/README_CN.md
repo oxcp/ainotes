@@ -185,9 +185,9 @@ APPLY=true bash ./setup.sh
 </details>
 
 > [!tip]
-> `setup.sh` 完成以下部署动作：
+> `setup.sh` 完整成功运行需要大约 **20 分钟**，它完成以下部署动作：
 > - 复用 module-01 中创建的 VNET 和用于 BYO-AKS 节点的子网，创建 AKS，并为当前部署者授予 AKS 上的 Azure Kubernetes Service RBAC Cluster Admin 角色
-> - 部署本模块独立使用的 Foundry 账户、项目、模型部署
+> - 部署本模块独立使用的 Foundry 账户、项目、模型部署，并在 BYO-AKS 中安装 Foundry Agent 运行时组件
 > - 配置所需的工作负载身份（Managed Identity：Hosting Identity，Workload Identity），并赋予所需角色权限
 > - 复用 module-01 创建的 APIM 资源，在其中配置本模块独立使用的 API、Backend，并授予访问 Foundry 模型所需的权限
 > - 创建本模块独立使用的存储账号，以及访问存储账号所需的 private link
