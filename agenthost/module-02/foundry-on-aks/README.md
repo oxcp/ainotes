@@ -214,49 +214,7 @@ After `setup.sh` finishes, inspect the provisioned infrastructure:
 > - Once deployed, model requests from the agent on Foundry BYO-AKS follow: Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → new Foundry project → model
 > - The API policy follows module-01: it validates the tenant issuer, then APIM authenticates to Foundry using its system-assigned identity.
 
-## Deploy the agent
-
-Once infrastructure provisioning is complete, deploy the hosted agent as a separate step.
-
-> [!tip]
-> - Before running `azd deploy`, you normally need to create/select an `azd` environment, bind the Foundry project with `azd ai project add`, and configure the required `azd` environment variables, including:
->   - `AZURE_SUBSCRIPTION_ID`
->   - `AZURE_RESOURCE_GROUP`
->   - `AZURE_LOCATION`
->   - `AKS_RESOURCE_ID`
->   - `HOSTING_IDENTITY_RESOURCE_ID`
->   - `WORKLOAD_IDENTITY_RESOURCE_ID`
->   - `STORAGE_ACCOUNT_RESOURCE_ID`
->   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
->   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
->   - `AI_MODEL_DEPLOYMENT_NAME`
->   - `APIM_GATEWAY_URL`
-> - **For convenience in this workshop, `setup.sh --apply` in the previous step has already configured the `azd` environment and all of these variables for you**, so you do not need to set them manually.
-> - This module fixes `MODEL_ROUTING` to `gateway` in [azure.yaml](azure.yaml). The agent must access models through the APIM gateway.
-
-From this directory in Linux or WSL, run:
-
-```bash
-# 1. Optional: inspect the azd environment variables set by setup.sh
-azd env get-values
-
-# 2. Stage the shared ../agent-src directory locally
-# azure.ai.agents rejects service paths containing '..', so azure.yaml references ./agent-src (git-ignored)
-rm -rf ./agent-src
-cp -r ../agent-src ./agent-src
-rm -rf ./agent-src/__pycache__
-
-# 3. Enable the ACR-reuse preview flag, then build and deploy the hosted agent with azd
-# Note: AZD_ALPHA_ENABLE_* must be exported in the current shell process (not set via 'azd env set')
-export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
-azd deploy --no-prompt
-```
-
-> [!tip]
-> - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
-> - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
-
-## Validate
+## Validate infrastructure
 
 Write the AKS credentials to a dedicated file to avoid overwriting your normal kubeconfig:
 
@@ -271,8 +229,6 @@ az aks get-credentials --subscription "$subscription_id" --resource-group "$reso
     --name "$aks_name" --file "$KUBECONFIG"
 kubelogin convert-kubeconfig -l azurecli
 ```
-
-### Validate infrastructure
 
 - Check sandbox nodes:
 ```bash
@@ -387,7 +343,49 @@ status:
 > [!tip]
 > `setup.sh` assigns **Azure Kubernetes Service RBAC Cluster Admin** on the AKS cluster to the current deployer; other operators need an appropriate AKS Azure RBAC role to run these checks.
 
-### Validate the agent
+## Deploy the agent
+
+Once infrastructure provisioning and validation are complete, deploy the hosted agent as a separate step.
+
+> [!tip]
+> - Before running `azd deploy`, you normally need to create/select an `azd` environment, bind the Foundry project with `azd ai project add`, and configure the required `azd` environment variables, including:
+>   - `AZURE_SUBSCRIPTION_ID`
+>   - `AZURE_RESOURCE_GROUP`
+>   - `AZURE_LOCATION`
+>   - `AKS_RESOURCE_ID`
+>   - `HOSTING_IDENTITY_RESOURCE_ID`
+>   - `WORKLOAD_IDENTITY_RESOURCE_ID`
+>   - `STORAGE_ACCOUNT_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
+>   - `AI_MODEL_DEPLOYMENT_NAME`
+>   - `APIM_GATEWAY_URL`
+> - **For convenience in this workshop, `setup.sh --apply` in the previous step has already configured the `azd` environment and all of these variables for you**, so you do not need to set them manually.
+> - This module fixes `MODEL_ROUTING` to `gateway` in [azure.yaml](azure.yaml). The agent must access models through the APIM gateway.
+
+From this directory in Linux or WSL, run:
+
+```bash
+# 1. Optional: inspect the azd environment variables set by setup.sh
+azd env get-values
+
+# 2. Stage the shared ../agent-src directory locally
+# azure.ai.agents rejects service paths containing '..', so azure.yaml references ./agent-src (git-ignored)
+rm -rf ./agent-src
+cp -r ../agent-src ./agent-src
+rm -rf ./agent-src/__pycache__
+
+# 3. Enable the ACR-reuse preview flag, then build and deploy the hosted agent with azd
+# Note: AZD_ALPHA_ENABLE_* must be exported in the current shell process (not set via 'azd env set')
+export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
+azd deploy --no-prompt
+```
+
+> [!tip]
+> - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
+> - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
+
+## Validate the agent
 
 After deployment, check the hosted agent's runtime status:
 
@@ -560,6 +558,15 @@ Events:
 > - `Node`: explicitly points to a node in your BYO-AKS cluster (including its subnet IP)
 > - `Pod IP`: falls within the `--pod-cidr` configured when creating BYO-AKS (see `setup.sh`)
 > - `Events`: explicitly shows the pod was scheduled to your BYO-AKS node (`Successfully assigned ... to aks-sandbox-72039573-vmss000001`)
+
+---
+- Check agent management in Foundry
+
+Open the Foundry project portal and go to **`Build -> Agents`**. You should see `foundry-agent-on-aks` listed with **`Hosted`** type:
+
+![module-02-faks-portal-agent-list](../../pic/module-02-faks-portal-agent-list.png)
+
+Select `foundry-agent-on-aks` to open the Playground and verify that conversations work as expected; also inspect the `Details`, `Traces`, and `Monitor` tabs to confirm that Foundry project management features work properly for the agent.
 
 ## Clean up resources
 

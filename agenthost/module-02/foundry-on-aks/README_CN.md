@@ -214,49 +214,7 @@ APPLY=true bash ./setup.sh
 > - 部署成功后，部署于 Foundry BYO-AKS 的 Agent 到模型的调用路径：Agent → `https://<apim-name>.azure-api.net/foundry-aks/openai/v1/responses` → 新 Foundry 项目 → 模型
 > - API 策略沿用 module-01：验证租户签发者，然后 APIM 使用系统分配身份向 Foundry 认证。
 
-## 部署智能体
-
-基础设施预配完成后，即可独立部署托管智能体。
-
-> [!tip]
-> - 在执行 `azd deploy` 之前，通常需要先创建并选择 `azd` 环境、使用 `azd ai project add` 绑定 Foundry 项目，并设置相关 `azd` 环境变量，包括：
->   - `AZURE_SUBSCRIPTION_ID`
->   - `AZURE_RESOURCE_GROUP`
->   - `AZURE_LOCATION`
->   - `AKS_RESOURCE_ID`
->   - `HOSTING_IDENTITY_RESOURCE_ID`
->   - `WORKLOAD_IDENTITY_RESOURCE_ID`
->   - `STORAGE_ACCOUNT_RESOURCE_ID`
->   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
->   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
->   - `AI_MODEL_DEPLOYMENT_NAME`
->   - `APIM_GATEWAY_URL`
-> - **在本次研讨会中，为了简化操作，上一步的 `setup.sh --apply` 已经帮助完成了这些 `azd` 环境与变量的设置**，无需再手动逐项配置。
-> - 本模块在 [azure.yaml](azure.yaml) 中将 `MODEL_ROUTING` 固定为 `gateway`。Agent 必须通过 APIM 网关校验访问模型。
-
-在 Linux 或 WSL 中进入本目录，依次执行以下步骤：
-
-```bash
-# 1. 可选：查看 setup.sh 已写入的 azd 环境变量，确认当前环境就绪
-azd env get-values
-
-# 2. 将共享源码 ../agent-src 复制到当前目录
-# azure.ai.agents 不允许服务路径包含 '..'，因此 azure.yaml 指向本地 ./agent-src（已在 .gitignore 中忽略）
-rm -rf ./agent-src
-cp -r ../agent-src ./agent-src
-rm -rf ./agent-src/__pycache__
-
-# 3. 开启复用已有 ACR 的预览开关，并通过 azd 构建并部署托管智能体
-# 注意：AZD_ALPHA_ENABLE_* 必须在当前 Shell 进程中导出，不能通过 azd env set 写入 .env
-export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
-azd deploy --no-prompt
-```
-
-> [!tip]
-> - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
-> - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
-
-## 验证
+## 验证基础设施
 
 将 AKS 凭据写入独立文件，避免覆盖常用 kubeconfig：
 
@@ -271,7 +229,7 @@ az aks get-credentials --subscription "$subscription_id" --resource-group "$reso
     --name "$aks_name" --file "$KUBECONFIG"
 kubelogin convert-kubeconfig -l azurecli
 ```
-### 验证基础设施
+
 - 检查节点：
 ```bash
 kubectl get nodes -l agents.ai.azure.com/sandbox-node=true
@@ -385,7 +343,49 @@ status:
 > [!tip]
 > `setup.sh` 已为当前部署者授予 AKS 上的 **Azure Kubernetes Service RBAC Cluster Admin** 角色；若使用其他操作者账号执行检查，需另行授予相应的 AKS Azure RBAC 角色。
 
-### 验证 Agent
+## 部署 Agent
+
+基础设施预配与验证完成后，即可独立部署托管智能体。
+
+> [!tip]
+> - 在执行 `azd deploy` 之前，通常需要先创建并选择 `azd` 环境、使用 `azd ai project add` 绑定 Foundry 项目，并设置相关 `azd` 环境变量，包括：
+>   - `AZURE_SUBSCRIPTION_ID`
+>   - `AZURE_RESOURCE_GROUP`
+>   - `AZURE_LOCATION`
+>   - `AKS_RESOURCE_ID`
+>   - `HOSTING_IDENTITY_RESOURCE_ID`
+>   - `WORKLOAD_IDENTITY_RESOURCE_ID`
+>   - `STORAGE_ACCOUNT_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_RESOURCE_ID`
+>   - `AZURE_CONTAINER_REGISTRY_ENDPOINT`
+>   - `AI_MODEL_DEPLOYMENT_NAME`
+>   - `APIM_GATEWAY_URL`
+> - **在本次研讨会中，为了简化操作，上一步的 `setup.sh --apply` 已经帮助完成了这些 `azd` 环境与变量的设置**，无需再手动逐项配置。
+> - 本模块在 [azure.yaml](azure.yaml) 中将 `MODEL_ROUTING` 固定为 `gateway`。Agent 必须通过 APIM 网关校验访问模型。
+
+在 Linux 或 WSL 中进入本目录，依次执行以下步骤：
+
+```bash
+# 1. 可选：查看 setup.sh 已写入的 azd 环境变量，确认当前环境就绪
+azd env get-values
+
+# 2. 将共享源码 ../agent-src 复制到当前目录
+# azure.ai.agents 不允许服务路径包含 '..'，因此 azure.yaml 指向本地 ./agent-src（已在 .gitignore 中忽略）
+rm -rf ./agent-src
+cp -r ../agent-src ./agent-src
+rm -rf ./agent-src/__pycache__
+
+# 3. 开启复用已有 ACR 的预览开关，并通过 azd 构建并部署托管智能体
+# 注意：AZD_ALPHA_ENABLE_* 必须在当前 Shell 进程中导出，不能通过 azd env set 写入 .env
+export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
+azd deploy --no-prompt
+```
+
+> [!tip]
+> - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
+> - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
+
+## 验证 Agent
 部署完成后，检查托管 Agent 运行状态：
 
 - 查看 Agent 状态、诊断与调用测试
@@ -484,7 +484,7 @@ HTTP Request: POST https://apim-agenthost-17fcbb.azure-api.net/foundry-aks/opena
 ```
 
 ---
- - 验证 Agent 运行在 BYO-AKS 中（而不是 Foundry 自托管的运行环境）
+- 验证 Agent 运行在 BYO-AKS 中（而不是 Foundry 自托管的运行环境）
 
 检查当前 BYO-AKS 中的 namespace：
 ```bash
@@ -558,6 +558,14 @@ Events:
 > - Pod IP：明确落入创建 BYO-AKS 时指定的 `--pod-cidr`(查看 `setup.sh`)
 > - Event：明确说明 Pod 被指派到 BYO-AKS 的节点 （Successfully assigned ... to aks-sandbox-72039573-vmss000001）
 
+---
+- 检查 Agent 在 Foundry 中的管理
+
+进入 Foundry project 门户，在 **`Build -> Agents`** 中，可以看到 Agent `foundry-agent-on-aks` 以 **`Hosted`** 方式运行：
+
+![module-02-faks-portal-agent-list](../../pic/module-02-faks-portal-agent-list.png)
+
+点击 `foundry-agent-on-aks` 进入 Playground，验证会话正常工作；同时查看 `Details`、`Traces`、`Monitor` 等标签，验证 Agent 在 Foundry project 中的管理功能正常。
 
 ## 清理资源
 
