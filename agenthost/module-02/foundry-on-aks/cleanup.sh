@@ -335,11 +335,36 @@ if [[ -n "$ACCOUNT" ]]; then
     account_id="/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.CognitiveServices/accounts/${ACCOUNT}"
 
     # ARM blocks account deletion while nested Foundry projects exist.
-    projects_json="$(az rest \
-      --method get \
-      --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
-      --output json 2>/dev/null || echo '{"value":[]}')"
+    # Retry listing projects so transient ARM/RP timeouts are not mistaken for an empty list.
+    projects_json=""
+    for (( attempt = 1; attempt <= 5; attempt++ )); do
+      if projects_json="$(az rest \
+          --method get \
+          --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
+          --output json 2>/dev/null)"; then
+        break
+      fi
+      projects_json=""
+      if (( attempt < 5 )); then
+        echo "    Listing Foundry projects failed (attempt ${attempt}/5); retrying in 10s..."
+        sleep 10
+      fi
+    done
+    if [[ -z "$projects_json" ]]; then
+      fail "Failed to list nested Foundry projects under '$ACCOUNT' after 5 attempts."
+    fi
     mapfile -t project_entries < <(jq -r '.value[]? | [(.id // ""), (.identity.principalId // "")] | @tsv' <<< "$projects_json")
+
+    # Fallback: if list returned empty (e.g. while deleting), explicitly probe the default project.
+    if (( ${#project_entries[@]} == 0 )); then
+      default_project_json="$(az rest \
+        --method get \
+        --url "https://management.azure.com${account_id}/projects/agent-project?api-version=2026-03-01" \
+        --output json 2>/dev/null || true)"
+      if [[ -n "$default_project_json" ]]; then
+        mapfile -t project_entries < <(jq -r '[(.id // ""), (.identity.principalId // "")] | @tsv' <<< "$default_project_json")
+      fi
+    fi
 
     acr_id=""
     if [[ -n "$deployment_sn" ]]; then
@@ -403,7 +428,7 @@ if [[ -n "$ACCOUNT" ]]; then
           --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
           --query properties.provisioningState \
           --output tsv 2>/dev/null | tr -d '\r\n' || true)"
-        if [[ -z "$proj_state" || "$proj_state" == "Deleting" ]]; then
+        if [[ "$proj_state" == "Deleting" ]]; then
           proj_delete_accepted=true
           break
         fi
@@ -419,8 +444,8 @@ if [[ -n "$ACCOUNT" ]]; then
           --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
           --query properties.provisioningState \
           --output tsv 2>/dev/null | tr -d '\r\n' || true)"
-        if [[ -z "$proj_state" || "$proj_state" == "Deleting" ]]; then
-          echo "    Foundry project '${project_name}' delete is already in progress/completed."
+        if [[ "$proj_state" == "Deleting" ]]; then
+          echo "    Foundry project '${project_name}' delete is already in progress."
           proj_delete_accepted=true
           break
         fi
@@ -438,12 +463,23 @@ if [[ -n "$ACCOUNT" ]]; then
       echo "    Waiting for Foundry projects to finish deleting..."
       project_deleted=false
       for (( attempt = 1; attempt <= 60; attempt++ )); do
-        remaining_json="$(az rest \
-          --method get \
-          --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
-          --output json 2>/dev/null || echo '{"value":[]}')"
+        if ! remaining_json="$(az rest \
+            --method get \
+            --url "https://management.azure.com${account_id}/projects?api-version=2026-03-01" \
+            --output json 2>/dev/null)"; then
+          echo "    Project status check timed out (${attempt}/60); retrying in 5s..."
+          sleep 5
+          continue
+        fi
         remaining_count="$(jq -r '.value | length' <<< "$remaining_json")"
         if [[ "$remaining_count" == "0" ]]; then
+          if az rest --method get \
+              --url "https://management.azure.com${account_id}/projects/agent-project?api-version=2026-03-01" \
+              --output none 2>/dev/null; then
+            echo "    Default project 'agent-project' still present (${attempt}/60)..."
+            sleep 5
+            continue
+          fi
           project_deleted=true
           break
         fi
