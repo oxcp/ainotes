@@ -1,4 +1,4 @@
-# 模块 2 — 解决方案 A：Foundry 托管 Agent（30 分钟）
+# 模块 2 — 解决方案 A：Foundry 托管 Agent（40 分钟）
 
 > 🌐 语言 / Language: [English](README.md) | **中文**
 
@@ -6,7 +6,7 @@
 
 ## 概述
 
-本模块（解决方案 A）提供**两种部署方案**来运行 Microsoft Foundry 托管 Agent：
+本模块（解决方案 A）提供**两种部署方案**来运行 Microsoft Foundry 托管 Agent（因包含两种方案的讲解与练习，预计总用时 **40 分钟**）：
 
 | 方案 | 运行基础设施 | 管理与治理 | 操作指南 |
 | --- | --- | --- | --- |

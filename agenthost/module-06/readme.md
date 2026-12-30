@@ -4,7 +4,7 @@
 
 [⬆ Back to Workshop Home](../readme.md)
 
-> **Suggested duration: 60 minutes**, following the 135-minute core workshop.
+> **Suggested duration: 60 minutes**, following the 145-minute core workshop (205 minutes total).
 
 ## Overview
 
