@@ -418,6 +418,7 @@ if [[ -n "$ACCOUNT" ]]; then
         conn_name="${conn_id##*/}"
         echo "    Deleting project connection '${project_name}/${conn_name}'..."
         conn_deleted=false
+        last_err=""
         for (( attempt = 1; attempt <= 3; attempt++ )); do
           if ! az rest --method get \
               --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
@@ -425,10 +426,10 @@ if [[ -n "$ACCOUNT" ]]; then
             conn_deleted=true
             break
           fi
-          if az rest \
+          if last_err="$(az rest \
               --method delete \
               --url "https://management.azure.com${conn_id}?api-version=2025-04-01-preview" \
-              --output none; then
+              --output none 2>&1)"; then
             conn_deleted=true
             break
           fi
@@ -438,12 +439,16 @@ if [[ -n "$ACCOUNT" ]]; then
           fi
         done
         if [[ "$conn_deleted" != "true" ]]; then
+          if [[ -n "$last_err" ]]; then
+            echo "$last_err" >&2
+          fi
           fail "Failed to delete project connection '${project_name}/${conn_name}' after 3 attempts."
         fi
       done
 
       echo "    Deleting Foundry project '${project_name}'..."
       proj_delete_accepted=false
+      last_err=""
       for (( attempt = 1; attempt <= 5; attempt++ )); do
         proj_state="$(az rest --method get \
           --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
@@ -453,10 +458,10 @@ if [[ -n "$ACCOUNT" ]]; then
           proj_delete_accepted=true
           break
         fi
-        if az rest \
+        if last_err="$(az rest \
             --method delete \
             --url "https://management.azure.com${project_id}?api-version=2026-03-01" \
-            --output none; then
+            --output none 2>&1)"; then
           proj_delete_accepted=true
           break
         fi
@@ -476,6 +481,9 @@ if [[ -n "$ACCOUNT" ]]; then
         fi
       done
       if [[ "$proj_delete_accepted" != "true" ]]; then
+        if [[ -n "$last_err" ]]; then
+          echo "$last_err" >&2
+        fi
         fail "Failed to initiate deletion of Foundry project '${project_name}' after 5 attempts."
       fi
     done
@@ -552,6 +560,7 @@ if [[ -n "$ACCOUNT" ]]; then
 
     echo "    Deleting Foundry account '$ACCOUNT'..."
     delete_succeeded=false
+    last_err=""
     for (( attempt = 1; attempt <= 20; attempt++ )); do
       if ! az cognitiveservices account show \
           --subscription "$SUB" \
@@ -561,19 +570,30 @@ if [[ -n "$ACCOUNT" ]]; then
         delete_succeeded=true
         break
       fi
-      if az cognitiveservices account delete \
+      if last_err="$(az cognitiveservices account delete \
           --subscription "$SUB" \
           --resource-group "$RG" \
-          --name "$ACCOUNT"; then
+          --name "$ACCOUNT" 2>&1)"; then
         delete_succeeded=true
         break
       fi
       if (( attempt < 20 )); then
-        echo "    Foundry account delete attempt ${attempt}/20 failed (retrying in 15s)..."
+        err_code=""
+        if [[ "$last_err" =~ Code:[[:space:]]*([^[:space:]]+) ]]; then
+          err_code="${BASH_REMATCH[1]}"
+        fi
+        if [[ -n "$err_code" ]]; then
+          echo "    Foundry account delete attempt ${attempt}/20 waiting on ARM (${err_code}; retrying in 15s)..."
+        else
+          echo "    Foundry account delete attempt ${attempt}/20 failed (retrying in 15s)..."
+        fi
         sleep 15
       fi
     done
     if [[ "$delete_succeeded" != "true" ]]; then
+      if [[ -n "$last_err" ]]; then
+        echo "$last_err" >&2
+      fi
       fail "Failed to delete Foundry account '$ACCOUNT' after 20 attempts."
     fi
   else

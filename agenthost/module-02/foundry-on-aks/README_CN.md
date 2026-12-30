@@ -588,6 +588,9 @@ bash ./cleanup.sh
 bash ./cleanup.sh --execute
 ```
 
+> [!note]
+> 实测完整执行 `cleanup.sh --execute` 通常需要约 **20–30 分钟**。耗时主要集中在两处 Azure 控制面异步操作：一是按顺序删除嵌套的 Foundry 项目、等待后台 `capabilityHosts` 与托管账户状态收敛后再删除并 purge `foundry-aks-<SN>`（此阶段必须先于删除 AKS 完成，以确保 Foundry 能安全卸载托管组件）；二是删除 AKS 集群 `aks-foundry-aks-<SN>` 及其自动托管的节点资源组（包含 Kata 沙盒节点池和网络资源）。脚本会在结束时输出起止时间与总用时。
+
 ## 本模块中的文件
 
 | 文件 | 说明 |
