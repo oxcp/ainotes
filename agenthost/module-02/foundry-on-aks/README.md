@@ -571,7 +571,8 @@ Events:
 - Removing the dedicated APIM API/backend
 - Deleting the AKS cluster `aks-foundry-aks-<SN>`
 - Deleting the dedicated UAMIs `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`
-- Deleting the Private Endpoint `pe-stfaks<SN>-blob` and dedicated snapshot storage `stfaks<SN>`:
+- Deleting the Private Endpoint `pe-stfaks<SN>-blob` and dedicated snapshot storage `stfaks<SN>`
+- Removing the local generated `.azure/` and staged `agent-src/` directories after cloud cleanup succeeds:
 
 ```bash
 # Preview resolved resources without deleting anything.

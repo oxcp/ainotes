@@ -8,6 +8,7 @@
 #   4. Hosting UAMI and snapshot workload UAMI
 #   5. Snapshot storage Private Endpoint and dedicated snapshot Storage Account
 #   6. Soft-deleted Foundry account permanent purge (run last to overlap soft-delete settling)
+#   7. Local generated directories (.azure/ and staged agent-src/) after cloud cleanup succeeds
 #
 # Shared module-01 resources are NEVER deleted:
 #   - Resource group (rg-agenthost-workshop)
@@ -25,6 +26,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 # ── Configuration (CLI args > env vars > auto-discovery / defaults) ───────────
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUB="${AZURE_SUBSCRIPTION_ID:-${SUB:-}}"
 RG="${AZURE_RESOURCE_GROUP:-${RG:-rg-agenthost-workshop}}"
 LOCATION="${AZURE_LOCATION:-${LOCATION:-}}"
@@ -322,6 +324,7 @@ Hosting UAMI      : ${HOSTING_IDENTITY:-<none>}
 Workload UAMI     : ${WORKLOAD_IDENTITY:-<none>}
 Private Endpoint  : ${PRIVATE_ENDPOINT:-<none>} (module-01 DNS zone preserved)
 Snapshot Storage  : ${STORAGE_ACCOUNT:-<none>} (module-01 stcagenthost* preserved)
+Local Directories : $SCRIPT_DIR/.azure, $SCRIPT_DIR/agent-src (removed after cloud cleanup)
 PLAN
 
 if ! "$EXECUTE"; then
@@ -343,7 +346,7 @@ echo "Started at: $start_timestamp"
 
 # ── Step 1: Delete nested Foundry projects, then Foundry account ──────────────
 echo ""
-echo "==> [1/6] Deleting Foundry projects and account"
+echo "==> [1/7] Deleting Foundry projects and account"
 if [[ -n "$ACCOUNT" ]]; then
   if az cognitiveservices account show \
       --subscription "$SUB" \
@@ -593,7 +596,7 @@ fi
 
 # ── Step 2: Remove dedicated APIM API and backend (keep APIM service) ─────────
 echo ""
-echo "==> [2/6] Removing dedicated APIM API and backend"
+echo "==> [2/7] Removing dedicated APIM API and backend"
 if [[ -n "$APIM_NAME" ]]; then
   if az apim api show \
       --subscription "$SUB" \
@@ -632,7 +635,7 @@ fi
 
 # ── Step 3: Delete AKS cluster ────────────────────────────────────────────────
 echo ""
-echo "==> [3/6] Deleting AKS cluster"
+echo "==> [3/7] Deleting AKS cluster"
 if [[ -n "$AKS" ]]; then
   if az aks show \
       --subscription "$SUB" \
@@ -656,7 +659,7 @@ fi
 
 # ── Step 4: Delete the two Foundry-on-AKS UAMIs ──────────────────────────────
 echo ""
-echo "==> [4/6] Deleting Foundry-on-AKS user-assigned managed identities"
+echo "==> [4/7] Deleting Foundry-on-AKS user-assigned managed identities"
 for identity_name in "$HOSTING_IDENTITY" "$WORKLOAD_IDENTITY"; do
   if [[ -z "$identity_name" ]]; then
     continue
@@ -677,7 +680,7 @@ done
 
 # ── Step 5: Delete snapshot Private Endpoint and dedicated Storage Account ────
 echo ""
-echo "==> [5/6] Deleting dedicated snapshot Private Endpoint and Storage Account"
+echo "==> [5/7] Deleting dedicated snapshot Private Endpoint and Storage Account"
 if [[ -n "$PRIVATE_ENDPOINT" ]]; then
   if az network private-endpoint show \
       --subscription "$SUB" \
@@ -713,7 +716,7 @@ fi
 
 # ── Step 6: List soft-deleted accounts and purge ──────────────────────────────
 echo ""
-echo "==> [6/6] Checking soft-deleted Foundry accounts and purging"
+echo "==> [6/7] Checking soft-deleted Foundry accounts and purging"
 az cognitiveservices account list-deleted \
   --subscription "$SUB" \
   --output table
@@ -737,6 +740,20 @@ if [[ -n "$ACCOUNT" ]]; then
     echo "    No soft-deleted record found for '$ACCOUNT'; skipping purge."
   fi
 fi
+
+# ── Step 7: Remove local generated .azure/ and staged agent-src/ directories ─
+echo ""
+echo "==> [7/7] Removing local generated directories (.azure/ and agent-src/)"
+for local_dir in "$SCRIPT_DIR/.azure" "$SCRIPT_DIR/agent-src"; do
+  if [[ -L "$local_dir" ]]; then
+    echo "    Refusing to remove symlink: $local_dir; skipping."
+  elif [[ -d "$local_dir" ]]; then
+    rm -rf "$local_dir"
+    echo "    Removed $local_dir"
+  else
+    echo "    Directory '$local_dir' not found; skipping."
+  fi
+done
 
 end_epoch="$(date +%s)"
 end_timestamp="$(date '+%Y-%m-%d %H:%M:%S %Z')"

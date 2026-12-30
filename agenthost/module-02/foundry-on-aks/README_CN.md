@@ -569,7 +569,8 @@ Events:
 - 移除专用 APIM API/backend
 - 删除 AKS 集群 `aks-foundry-aks-<SN>`
 - 删除专用 UAMI `id-foundry-aks-hosting-<SN>` / `id-foundry-aks-snapshots-<SN>`
-- 删除 Private Endpoint `pe-stfaks<SN>-blob` 及专用快照存储 `stfaks<SN>`：
+- 删除 Private Endpoint `pe-stfaks<SN>-blob` 及专用快照存储 `stfaks<SN>`
+- 云端清理成功后，自动移除本目录下本地生成的 `.azure/` 和 `agent-src/`：
 
 ```bash
 # 仅预览解析出的资源名称，不执行删除。
