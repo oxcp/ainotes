@@ -272,7 +272,6 @@ agenthost/
 │       ├── README.md            ← BYO-AKS 预配、验证和清理指南
 │       ├── README_CN.md         ← 中文 BYO-AKS 指南
 │       ├── setup.sh             ← 端到端 BYO-AKS 预配脚本（复用 module-01 共享 VNet/UAMI/ACR/APIM）
-│       ├── setup.ps1            ← 在 WSL 中调用 setup.sh 的 PowerShell 包装脚本
 │       ├── provision_aks.sh     ← AKS 集群与 Kata 沙盒节点池预配辅助脚本
 │       ├── cleanup.sh           ← 安全清理脚本（删除并 purge Foundry 账户、AKS、专用 UAMI 与快照存储）
 │       ├── azure.yaml           ← 绑定到 BYO-AKS Foundry 项目和 /foundry-aks APIM 路由的 azd 清单

@@ -20,7 +20,6 @@ This workshop takes you on a practical Azure agent-hosting journey:
 ## Workshop Outline
 
 ### Core section:
-
 - **Target Scenarios**: ToB enterprise and ToC consumer scenarios, each with different priorities for isolation, scale, authentication, and cost.
 - **Solutions (see [Solution Design](./module-00/README.md) for details)**:
   - **Solution A**: Microsoft Foundry Hosted Agent (ToB managed) — fastest on-ramp, native state and authentication, strong governance and security; supports both **Foundry-managed infrastructure** and an optional **Foundry Hosted Agent on AKS (BYO-AKS)** deployment where Foundry still manages the agent.
@@ -30,7 +29,6 @@ This workshop takes you on a practical Azure agent-hosting journey:
 - **Implemented Features**: state persistence, scale-to-zero, isolation, Entra ID authentication, and AI Gateway integration.
 
 ### Extended section:
-
 - **[Module 06: Multi-Agent Business Scenarios](./module-06/readme.md)**: Host five agents simultaneously, using A2A inter-agent communication and LangGraph orchestration to coordinate them in simulated business scenarios, including data processing, enterprise knowledge bases, business analysis and planning.
 - Choose **Azure HorizonDB** (default) or **Azure Database for PostgreSQL Flexible Server** for structured data and vector storage and retrieval.
 
@@ -275,7 +273,6 @@ agenthost/
 │       ├── README.md            ← BYO-AKS provisioning, verification, and cleanup guide
 │       ├── README_CN.md         ← Chinese BYO-AKS guide
 │       ├── setup.sh             ← End-to-end BYO-AKS provisioning reusing module-01 shared VNet/UAMI/ACR/APIM
-│       ├── setup.ps1            ← PowerShell wrapper invoking setup.sh in WSL
 │       ├── provision_aks.sh     ← AKS cluster and Kata sandbox node pool provisioning helper
 │       ├── cleanup.sh           ← Safe cleanup (delete + purge Foundry account, AKS, UAMIs, snapshot storage)
 │       ├── azure.yaml           ← azd manifest binding to the BYO-AKS Foundry project and /foundry-aks APIM route

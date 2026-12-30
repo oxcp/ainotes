@@ -20,6 +20,7 @@
 |---|---|
 | [Azure AI 智能体托管](agenthost/README_CN.md) | 包含基础和扩展两部分的模块化 Workshop。基础部分面向企业与消费者场景，对比 Microsoft Foundry 托管智能体、AKS 与 `agent-sandbox`、Azure Container Apps Sandboxes，涵盖共享基础设施、身份认证、状态持久化、隔离、生命周期管理、成本与生产环境强化。扩展部分通过 A2A 通信和 LangGraph 编排协作五个智能体，实现数据处理、企业知识库、业务分析和计划等场景，并使用 Azure HorizonDB（默认）或 Azure Database for PostgreSQL Flexible Server 进行结构化数据与向量的存储和检索。 |
 | [AKS Agent Sandbox 与 AI Gateway 响应缓存实验](aks-agent-sandbox/README_CN.md) | 验证 AKS Kata VM isolation v2、Agent Sandbox / Pod Snapshot 扩展，以及 APIM AI Gateway 以 Azure Managed Redis（AMR）提供语义 response cache。涵盖预热池申领、管理门户、进程快照恢复、模型答案复用和缓存来源验证。完成环境搭建后，按[中文演示指南](aks-agent-sandbox/demo_CN.md)验证 Sandbox 与快照，按 [README 缓存演示](aks-agent-sandbox/README_CN.md#72-amr-作为-ai-gateway-的-response-cache)验证 AMR。 |
+| [CetiRun 动手实验](cetirun-lab/README.md) | 面向运行在 AKS 上的开源 Agent 运行时 CetiRun 的动手实验。以搭建能接班的值班助手为主线，涵盖 Hermes 实例创建、持久化 HOME 存储、可复用交接 Skill、跨会话记忆、暂停与恢复、AI Gateway 模型与预算检查、集群只读排查，以及独立的 Azure Agent Identity 授权访问，并附分阶段自动化安装脚本与演示文稿。 |
 | [Azure AI 基础设施 Workshop](azure-ai-infrastructure-workshop/README.md) | 端到端实验，涵盖 AKS 与 KAITO、Anyscale on Azure、Ray Data/Serve/Train、Microsoft Foundry 托管计算、合作伙伴模型和可观测性。 |
 | [AKS 上的 Anyscale](anyscale-on-aks/README_CN.md) | 在 AKS 上部署 Anyscale Operator，并使用 Ray 运行分布式模型推理和微调的脚本与指南。也提供[英文指南](anyscale-on-aks/README.md)。 |
 | [Azure 上的 Anyscale](anyscale-on-azure/README.md) | Anyscale Kubernetes Operator 认证所需的 Microsoft Entra 服务主体配置，附脱敏输出示例和[权限检查脚本](anyscale-on-azure/check_permission.sh)。 |
@@ -60,6 +61,7 @@ anyscale-on-azure/               Anyscale on Azure 介绍、Operator 身份配�
 azmon-export-to-prometheus/      Azure Monitor 指标导出指南与清单
 azure-ai-infrastructure-workshop/ 多路线 Azure AI 基础设施实验
 azure-checklist/                Azure 最佳实践清单网页工具与本地 Excel 生成脚本
+cetirun-lab/                    CetiRun（AKS Agent 运行时）动手实验、自动化安装脚本与演示文稿
 cni-on-aks/                      AKS CNI 管理与 Cilium 安装指南
 codegen-compare-across-models/   代码生成对比与相关资料
 e2b-on-azure/Embed/              E2B Embed 部署指南与内置 Azure runtime
