@@ -372,7 +372,7 @@ else
         --no-prompt
 fi
 
-azd ai project add --project-id "$project_id" --no-prompt
+azd ai project add --project-id "$project_id" --force --no-prompt
 azd env set AZURE_SUBSCRIPTION_ID "$SUBSCRIPTION_ID"
 azd env set AZURE_RESOURCE_GROUP "$RESOURCE_GROUP"
 azd env set AZURE_LOCATION "$LOCATION"
