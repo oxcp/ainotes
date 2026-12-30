@@ -161,10 +161,10 @@ Preflight does not verify secrets, model/Blob calls or live Agent health. Follow
 ```
 > [!TIP]
 > 1. If **Common prerequisites for all modules** and **Module 01** contain no failed checks, the script reports `Workshop readiness: Ready to start`, and you can begin the workshop.
-> 2. Failures in **Modules 02–04 or 06** do not prevent starting Module 01.
+> 2. Before starting any module, only the prerequisites for that module need to pass. Therefore, even if prerequisite checks fail for **Modules 02–04 or 06**, you can still start **Module 01** as long as its prerequisites are met.
 > 3. Before the workshop starts, Azure Container Registry has not yet been deployed, so `check-prerequisites.sh` reports the **ACR remote build permissions** check as `Skipped`. Run the checker again after completing Module 01 to verify these permissions. Module 03 uses ACR Tasks to build container images.
 > 4. **Module 03** and **Module 04** share the same Azure Container Registry and container image. Therefore, a deployed and accessible ACR is a shared prerequisite for Module 03 and Module 04.
-> 5. **Module 06** must reuse the ACR used by **Module 03** and **Module 04**, but does not reuse their images. **Module 06** uploads newly created agent images.
+> 5. **Module 06** must reuse the ACR used by **Module 03** and **Module 04**, so a deployed and accessible ACR is also a prerequisite for Module 06; however, Module 06 does not reuse the images from Module 03 and Module 04. **Module 06** uploads newly created agent images.
 
 If `check-prerequisites.sh` finds insufficient permissions for any required operation, it lists each missing permission, as shown below:
 

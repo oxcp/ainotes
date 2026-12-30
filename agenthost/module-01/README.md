@@ -357,7 +357,7 @@ To configure APIM as the Foundry project's native AI gateway, complete the follo
 
 The subsequent modules are designed to be independent. After confirming that this module has created the shared infrastructure, continue with any of the following modules:
 
-- Go to [Module 2 — Solution A: Foundry Hosted Agent](../module-02/README.md) to deploy a hosted agent with `azd` in the provisioned Foundry project.
+- Go to [Module 2 — Solution A: Foundry Hosted Agent](../module-02/README.md) to deploy a hosted agent with `azd` in the provisioned Foundry project, or keep agent management in the Foundry project while hosting the agent on a customer-managed AKS cluster.
 
 - Go to [Module 3 — Solution B: AKS + agent-sandbox Sandbox Runtime](../module-03/README.md) to deploy and run an agent using Kata microVMs on Azure Kubernetes Service (AKS), and access Foundry models through the standalone APIM gateway.
 

@@ -358,7 +358,7 @@ curl -s -X POST \
 
 后续模块在设计上彼此独立。在确认完成本模块创建共享基础设施后，可以前往后续任意模块继续练习：
 
-- 前往 [模块 2 — 解决方案 A：Foundry 托管智能体](../module-02/README_CN.md)，使用 `azd` 在预配的 Foundry 项目中部署托管智能体。
+- 前往 [模块 2 — 解决方案 A：Foundry 托管智能体](../module-02/README_CN.md)，使用 `azd` 在预配的 Foundry 项目中部署托管智能体，或保持 Foundry 项目管理智能体，但把智能体运行于自管理的 AKS 集群的托管方式。
 
 - 前往 [模块 3 — 解决方案 B：AKS + agent-sandbox 沙盒运行时](../module-03/README_CN.md)，在 Azure Kubernetes Service（AKS）中基于Kata microVM，部署和运行智能体，并通过 APIM 独立网关访问 Foundry 模型。
 

@@ -160,10 +160,10 @@ Preflight does not verify secrets, model/Blob calls or live Agent health. Follow
 ```
 > [!TIP]
 > 1. 如果**所有模块的通用先决条件**和**模块 01**中没有失败的检查，脚本会报告 `Workshop readiness: Ready to start`，此时你可以开始研讨会。
-> 2. **Modules 02–04 或 06**的失败不阻止开始 Module 01。
+> 2. 在开始某个模块之前，只要对应模块的先决条件检查通过即可。因此，即使**Modules 02–04 或 06**的先决条件检查失败，只要 **Module 01**的先决条件满足，就可以先开始 Module 01。
 > 3. 在研讨会开始之前，Azure Container Registry 尚未部署，因此 `check-prerequisites.sh` 会将 **ACR 远程生成权限**检查报告为 `Skipped`。完成模块 01 后，请再次运行检查器以验证这些权限。模块 03 使用 ACR Task 制作容器镜像。
 > 4. **模块 03** 和**模块 04**共享同一个 Azure Container Registry 和容器映像。因此，已部署且可访问的 ACR 是模块 03 和模块 04 的共同先决条件。
-> 5. **模块 06** 需复用 **模块 03** 和**模块 04** 使用的ACR，但不会复用镜像。**模块 06** 会上传新创建的智能体镜像。
+> 5. **模块 06** 需复用 **模块 03** 和**模块 04** 使用的ACR，因此，已部署且可访问的 ACR 也是模块 06 的先决条件之一，但模块 06 不会复用模块 03 和 模块 04 的镜像。**模块 06** 会上传新创建的智能体镜像。
 
 如果 `check-prerequisites.sh` 检查发现所需的任何操作权限不足，它将列出每个缺失的操作权限，如下所示：
 
