@@ -8,13 +8,15 @@
 
 本指南练习如何在**用户管理的 Azure Kubernetes Service (AKS)** 上运行 **Microsoft Foundry 托管智能体（BYO-AKS）**。智能体运行在专用的 Azure Linux `KataVmIsolation` 微型 VM 沙箱节点池中，而智能体的版本、终结点、身份与生命周期仍由 Microsoft Foundry 统一管理。
 
-资源要求：
-- 复用 module-01 的共享资源（VNet、UAMI、ACR、Blob 专用 DNS 区域与 APIM）
-- 创建本模块独立的Foundry 账户和项目、AKS 集群、存储账号，及所需的托管标识、私有访问链接、网络安全组等
+资源使用说明：
+- 复用 module-01 的共享资源（VNet/subnet、UAMI、ACR、Blob 专用 DNS 区域与 APIM）
+- 创建本模块独立的Foundry 账户和项目、AKS 集群、存储账号，及所需的托管标识、私有访问链接等
 - 复用 module-02 的 Agent 源代码（`../agent-src` 中的 Agent 源码）
 
 > [!note]
-> **预览：** 自有 AKS 托管 Foundry Agent 目前为预览功能。使用 `--apply` / `-Apply` 或 `APPLY=true` 会创建收费资源、模型部署和 Agent。
+> **预览：** 自有 AKS 托管 Foundry Agent 目前为预览功能。
+> - 本模块采用 GA 的 `KataVmIsolation` 运行时，**不需要额外注册 AKS 预览 feature**。
+> - `KataVMIsolationV2Preview` 仅用于可选的 v2 运行时，本模块不启用、也不依赖它。
 
 ## 学习目标
 
@@ -78,10 +80,6 @@
 - AKS 与 Foundry 必须在**同一订阅、同一区域**，快照存储也必须在同一订阅。
 - 两个节点池所需的区域 VM 配额，以及 `gpt-5.4-mini` GlobalStandard capacity 50 的模型配额。确认所选区域支持该 Kubernetes 版本和模型。
 - `az` 和 `azd` 使用同一 Entra 租户中的同一身份登录；脚本会为 Azure CLI 显式选择指定订阅。服务主体登录时设置 `AZURE_DEPLOYER_OBJECT_ID` 和 `AZURE_DEPLOYER_PRINCIPAL_TYPE=ServicePrincipal`。
-
-> [!note]
-> - 本模块采用 GA 的 `KataVmIsolation` 运行时，**不需要额外注册 AKS 预览 feature**。
-> - `KataVMIsolationV2Preview` 仅用于可选的 v2 运行时，本模块不启用、也不依赖它。
 
 执行子网检查：
 ```bash
@@ -254,7 +252,7 @@ export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
 azd deploy --no-prompt
 ```
 
-> **提示：** 
+> [!tip]
 > - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
 > - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
 
@@ -455,7 +453,7 @@ azd ai agent show --output json
 > [!important]
 > **模型访问权限说明：** 
 > - 本模块默认 `MODEL_ROUTING="gateway"`，Agent 通过 APIM（`/foundry-aks`）调用模型，由 APIM 系统分配身份向新 Foundry 账户认证，因此无需为 `instance_identity.principal_id` 单独分配模型角色。
-> - 若改为直连 Foundry 模型而非经过 APIM，需按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
+> - 若改为直连 Foundry project endpoint，而非经过 APIM，需按官方快速入门为 `instance_identity.principal_id` 授予模型所在 Foundry 账户上的 **Cognitive Services OpenAI User** 角色。
 
 ---
 
@@ -472,7 +470,7 @@ azd ai agent doctor
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
 ```
-第二轮回复应包含 `ORCHID`，证明 Agent 已运行且会话保留了上下文。
+第二轮回复应包含 **`ORCHID`**，证明 Agent 已运行且会话保留了上下文。
 
 ```bash
 # 使用上一步返回的 session ID 查看系统与控制台日志

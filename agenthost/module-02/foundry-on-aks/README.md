@@ -8,13 +8,15 @@
 
 This guide walks through how to run a **Microsoft Foundry Hosted Agent on customer-managed Azure Kubernetes Service (BYO-AKS)**. The agent runs in a dedicated Azure Linux `KataVmIsolation` micro-VM sandbox node pool, while agent versions, endpoints, identity, and lifecycle continue to be managed by Microsoft Foundry.
 
-Resource requirements:
-- Reuse module-01's shared resources (VNet, UAMI, ACR, Blob private DNS zone, and APIM)
-- Create this module's dedicated Foundry account and project, AKS cluster, storage account, as well as the required managed identities, Private Link endpoint, and network security group
+Resource usage:
+- Reuse module-01's shared resources (VNet/subnet, UAMI, ACR, Blob private DNS zone, and APIM)
+- Create this module's dedicated Foundry account and project, AKS cluster, storage account, as well as the required managed identities and Private Link endpoint
 - Reuse module-02's agent source code (the agent source in `../agent-src`)
 
 > [!note]
-> **Preview:** Foundry hosted agents on customer-managed AKS are in preview. Running with `--apply` / `-Apply` or `APPLY=true` creates billable resources, a model deployment, and an agent.
+> **Preview:** Foundry hosted agents on customer-managed AKS are in preview.
+> - This module uses the GA `KataVmIsolation` runtime; **no additional AKS preview feature registration is required**.
+> - `KataVMIsolationV2Preview` is only for the optional v2 runtime, which this module neither enables nor requires.
 
 ## Learning Objectives
 
@@ -78,10 +80,6 @@ Resource requirements:
 - AKS / Foundry in the **same subscription and region**, and snapshot storage in the same subscription.
 - Sufficient regional VM-family quota and capacity for both node pools and `gpt-5.4-mini` GlobalStandard capacity 50. Verify the Kubernetes version and model are available in the chosen region.
 - Sign in to `az` and `azd` as the same principal in the same Entra tenant. The script explicitly selects the supplied subscription for Azure CLI. For a service principal, set `AZURE_DEPLOYER_OBJECT_ID` and `AZURE_DEPLOYER_PRINCIPAL_TYPE=ServicePrincipal`.
-
-> [!note]
-> - This module uses the GA `KataVmIsolation` runtime; **no additional AKS preview feature registration is required**.
-> - `KataVMIsolationV2Preview` is only for the optional v2 runtime, which this module neither enables nor requires.
 
 Run the subnet check:
 ```bash
@@ -254,7 +252,7 @@ export AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true
 azd deploy --no-prompt
 ```
 
-> **Tip:**
+> [!tip]
 > - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
 > - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
 
@@ -458,7 +456,7 @@ Sample output:
 > [!important]
 > **Model access note:**
 > - This module defaults to `MODEL_ROUTING="gateway"`, so the agent calls models through APIM (`/foundry-aks`) and APIM authenticates to the new Foundry account with its system-assigned identity; you do not need to assign a model role to `instance_identity.principal_id`.
-> - If you switch to direct Foundry calls instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
+> - If you switch to calling the Foundry project endpoint directly instead of routing through APIM, assign **Cognitive Services OpenAI User** to `instance_identity.principal_id` on the model-hosting Foundry account per the official quickstart.
 
 ---
 
@@ -475,7 +473,7 @@ Once `azd ai agent doctor` reports no blocking failures, run a multi-turn invoca
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
 ```
-The second reply should include `ORCHID`, confirming that the agent is running and the session preserved conversation context.
+The second reply should include **`ORCHID`**, confirming that the agent is running and the session preserved conversation context.
 
 ```bash
 # Inspect system and console logs using the session ID returned above
