@@ -25,7 +25,7 @@ https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/ho
   - `gateway` — the agent calls the model through the module-01 APIM AI gateway
 
 <a id="foundry-hosted-agent"></a>
-## Option 1 — Foundry Hosted Agent (Foundry-Managed Infrastructure)
+## Option 1 — Foundry Hosted Agent (Foundry-Managed Infrastructure, 20 min)
 
 ### Prerequisites
 

@@ -25,7 +25,7 @@ https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/ho
   - `gateway` — Agent 通过 module-01 APIM AI 网关调用模型
 
 <a id="foundry-hosted-agent"></a>
-## 方案 1 — Foundry Hosted Agent（Foundry 托管基础设施）
+## 方案 1 — Foundry Hosted Agent（Foundry 托管基础设施，20分钟）
 
 ### 先决条件
 
