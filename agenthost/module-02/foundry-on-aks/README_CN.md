@@ -1,4 +1,4 @@
-# 模块 2 - 方案 2：Foundry 托管智能体（托管于 AKS）
+# 模块 2 - 方案 2：Foundry 托管智能体（托管于 AKS，30 分钟）
 
 > 🌐 语言 / Language: [English](README.md) | **中文**
 
@@ -185,7 +185,7 @@ APPLY=true bash ./setup.sh
 </details>
 
 > [!tip]
-> `setup.sh` 完整成功运行需要大约 **20 分钟**，它完成以下部署动作：
+> `setup.sh` 完整成功运行需要大约 **25 分钟**，它完成以下部署动作：
 > - 复用 module-01 中创建的 VNET 和用于 BYO-AKS 节点的子网，创建 AKS，并为当前部署者授予 AKS 上的 Azure Kubernetes Service RBAC Cluster Admin 角色
 > - 部署本模块独立使用的 Foundry 账户、项目、模型部署，并在 BYO-AKS 中安装 Foundry Agent 运行时组件
 > - 配置所需的工作负载身份（Managed Identity：Hosting Identity，Workload Identity），并赋予所需角色权限
@@ -385,6 +385,17 @@ azd deploy --no-prompt
 > - RBAC 权限传播可能需要数分钟；若部署或随后调用智能体时遇到权限报错，请稍等片刻后重试 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`。
 > - 后续若修改了 `../agent-src` 中的 Agent 代码，只需重新执行本节的复制与部署命令即可，无需重跑 `setup.sh`。
 
+<details>
+<summary><span style="color: #cf222e; font-weight: 600;">🔴 常见部署报错与排查方法（403 / 404 / 409）</span></summary>
+
+| 报错情况 | 典型现象 | 常见原因 | 根治 / 处理方法 |
+| --- | --- | --- | --- |
+| **RBAC 传播延迟** | 部署或首次调用 Agent 时报 `403 Forbidden` 或权限不足 | 新建托管身份及 ACR / Foundry RBAC 角色分配在 Azure 中传播通常需要 1–3 分钟 | 等待数分钟后重新执行 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt` |
+| **子域名未就绪或 `.azure/` 残留旧绑定** | `RESPONSE 404: ResourceNotFound — Subdomain does not map to a resource.` | 1) 刚新建或同名 purge 后重建 `foundry-aks-<SN>`，Azure 前端网关自定义子域名路由尚未传播完成；<br>2) 本地 `.azure/` 仍指向已删除的旧 `<SN>` 账户 | 运行 `az cognitiveservices account list -g rg-agenthost-workshop -o table` 核对账户是否存在：<br>- 若存在且状态为 `Succeeded`，等待 1–2 分钟后重试 `azd deploy --no-prompt`；<br>- 若已更换 `<SN>` 或账户不存在，先执行 `rm -rf ./.azure` 并重跑 `bash ./setup.sh --apply`，再执行部署 |
+| **项目工作区身份变更冲突** | 多次重试仍报 `RESPONSE 409: conflict — The project workspace identity changed during version creation. Read the current agent and retry.` | 前一次部署失败或同名重建 Foundry 项目后，项目中残留了状态异常或绑定旧 workspace identity 的 `foundry-agent-on-aks` 记录，导致后续创建新版本持续冲突 | 进入 Foundry Portal 的 **`agent-project -> Build -> Agents`**，**删除该状态异常的 `foundry-agent-on-aks`**，然后重新执行 `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt` |
+
+</details>
+
 ## 验证 Agent
 部署完成后，检查托管 Agent 运行状态：
 
@@ -470,7 +481,45 @@ azd ai agent doctor
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
 ```
-第二轮回复应包含 **`ORCHID`**，证明 Agent 已运行且会话保留了上下文。
+类似输出：
+```text
+Agent:        foundry-agent-on-aks (remote)
+Message:      "Remember the test word ORCHID. Reply with a brief acknowledgment."
+Session:      (new -- server will assign)
+Conversation: conv_03f952ce02c10c7200BqRaJ1EgMTjcFA3mOKsCzrvRZjGz1QdD
+
+Session:      49ace25b78affadeda3c8e7afe4e43555e2971d4df8fc40be5f7c7aa6bbfb41 (assigned by server)
+Trace ID:     7b43ec3febffcbd0d3bd124d2073519b
+Response:     caresp_03f952ce02c10c7200VdnHlvcQh5EanYu50l29qyPgwYdrnjgG
+[foundry-agent-on-aks] Got it — ORCHID.
+
+Client elapsed: 12.503s
+Platform latency (cold): response headers 10104 ms
+  preprocess 134 ms | infra 8566 ms | readiness 20 ms | container 1384 ms
+
+Next:
+......
+
+Agent:        foundry-agent-on-aks (remote)
+Message:      "What test word did I ask you to remember?"
+Session:      49ace25b78affadeda3c8e7afe4e43555e2971d4df8fc40be5f7c7aa6bbfb41
+Conversation: conv_03f952ce02c10c7200BqRaJ1EgMTjcFA3mOKsCzrvRZjGz1QdD
+
+Trace ID:     8ce51fa735618eb5f893c096f5b157f2
+Response:     caresp_03f952ce02c10c7200rD3E5bcpHwAfLAyNWWdwy3UNubLf7xFp
+[foundry-agent-on-aks] ORCHID
+
+Client elapsed: 2.116s
+Platform latency (warm): response headers 327 ms
+  preprocess 115 ms | container 212 ms
+
+Next:
+......
+
+```
+> [!tip]
+> - 第二轮回复应包含 **`ORCHID`**，证明 Agent 已运行且会话保留了上下文。
+> - 交互中偶尔会因会话首次冷启动超时或刚部署完的瞬态 token/APIM 延迟，导致响应错误。通常**重试即可**
 
 ```bash
 # 使用上一步返回的 session ID 查看系统与控制台日志

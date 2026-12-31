@@ -149,10 +149,10 @@ New request arrives   →  Restore from Azure Blob
 >
 > - **Path 1** (`Agent → APIM API → LLM`): the agent presents an
 >   **agent-generated Entra ID token** to the APIM API, and APIM calls the
->   Foundry LLM with its **UAMI**.
-> - **Path 2** (`Agent → Foundry project → APIM AI gateway → LLM`, Solution A
->   only): the hosted agent uses the **Foundry-assigned identity** (Foundry User)
->   to call its project, which routes inference through the APIM AI gateway.
+>   Foundry LLM with its **managed identity**.
+> - **Path 2** (`Agent → Foundry project → LLM`, Solution A
+>   only): the hosted agent uses the **Foundry-assigned identity**
+>   to call its Foundry project endpoint and invoke the model directly, **without going through the APIM AI gateway**.
 
 ```
 Path 1 (all solutions)                     Path 2 (Solution A hosted agent only)
@@ -161,15 +161,13 @@ Path 1 (all solutions)                     Path 2 (Solution A hosted agent only)
    │ (no auth in workshop)                     │ (no auth in workshop)
    ▼                                           ▼
 agent instance                             Foundry hosted agent
-   │ agent-generated Entra ID token            │ Foundry-assigned id (Foundry User)
+   │ agent-generated Entra ID token            │ Foundry-assigned identity
    ▼                                           ▼
-APIM API                                Foundry project
-   │ validate-jwt                              │ ProjectManagedIdentity
-   │ then APIM UAMI → Foundry                  ▼
-   ▼                                       APIM AI gateway
-LLM in Foundry project                         │ APIM UAMI → Foundry
-                                               ▼
-                                           LLM in Foundry project
+APIM API                                Foundry project (direct, bypasses APIM)
+   │ validate-jwt                              │ direct model invocation
+   │ then APIM managed identity → Foundry      ▼
+   ▼                                       LLM in Foundry project
+LLM in Foundry project
 ```
 
 - **ToB**: Entra ID App Registration with RBAC roles; Managed Identity per agent. The agent's UAMI / Workload Identity is used to obtain the token for the APIM API (Path 1).
@@ -198,62 +196,64 @@ only enforced on the hops between the agent and the model:
   - `Agent → APIM API`: the agent **dynamically generates an Entra ID token**
     and presents it to the APIM API (`validate-jwt`).
   - `APIM API → LLM in Foundry project`: APIM authenticates to Foundry with
-    its **User-Assigned Managed Identity (UAMI)**.
-- **Path 2 — `Agent → Foundry project → APIM AI gateway → LLM in Foundry project`**
-  - `Agent → Foundry project`: the hosted agent calls its own Foundry project
-    using the **identity Foundry assigns to the hosted agent** (granted the
-    **Foundry User** role).
-  - `Foundry project → APIM AI gateway → LLM`: the project's inference traffic is
-    governed by the registered **APIM AI gateway** connection
-    (`ProjectManagedIdentity`, audience `https://ai.azure.com`).
+    its **managed identity**.
+- **Path 2 — `Agent → Foundry project → LLM in Foundry project` (direct, without APIM AI gateway)**
+  - `Agent → Foundry project → LLM`: the hosted agent calls its own Foundry
+    project endpoint and model deployment directly using the **identity Foundry
+    assigns to the hosted agent**, **without going through the APIM AI gateway**.
 
 | Solution | Path 1 | Path 2 |
 |---|:---:|:---:|
-| A — Foundry Hosted Agent | ✅ | ✅ |
+| A — Foundry Hosted Agent (Foundry-managed / BYO-AKS) | ✅ | ✅ |
 | B — AKS + agent-sandbox | ✅ | — |
 | C — ACA Sandbox | ✅ | — |
 
 > [!note]
 > Path 2 is available **only to the Foundry hosted agent in Solution A**, because
-> only a hosted agent runs inside a Foundry project and receives a
-> Foundry-assigned identity. Solutions B and C run the agent outside Foundry, so
+> only a hosted agent is managed by a Foundry project and receives a
+> Foundry-assigned identity (in this workshop, the BYO-AKS option defaults to Path 1). Solutions B and C run the agent outside Foundry, so
 > they always reach the model through Path 1.
 
 ---
 
 ### Solution A — Azure AI Foundry Host Agent (ToB Managed)
 
-Solution A uses **both Path 1 and Path 2**.
+Solution A delegates agent versioning, endpoints, identity, and lifecycle management to Microsoft Foundry, with **two runtime hosting options**:
+- **Option 1 — Foundry-managed infrastructure**: the agent runs in Microsoft Foundry's managed compute environment out of the box.
+- **Option 2 — BYO-AKS (customer-managed AKS)**: the agent runs in an Azure Linux `KataVmIsolation` micro-VM sandbox node pool on a customer-managed AKS cluster (with dedicated Private Link session snapshot storage), while Microsoft Foundry continues to manage the agent.
+
+Model access supports **Path 1 (via APIM API)** and **Path 2 (direct to the Foundry project, without the APIM AI gateway)**; in this workshop, the BYO-AKS option fixes model routing to Path 1 (through the shared APIM `/foundry-aks` route).
 
 ```mermaid
 flowchart TD
     user["👤 Enterprise User"]
-    agent["Azure AI Foundry\nHosted Agent"]
-    state["Azure Blob Storage\n(per-agent JSON state)"]
-    foundryproj["Foundry project"]
-    apimApi["APIM API\n(Path 1 entry)"]
-    apimGw["APIM AI gateway\n(Path 2 entry)"]
+    subgraph runtime["Microsoft Foundry Hosted Agent (managed by Foundry)"]
+        hosted["Option 1: Foundry-managed infrastructure"]
+        byoaks["Option 2: BYO-AKS (customer-managed AKS)\nAzure Linux KataVmIsolation sandbox node pool"]
+    end
+    state["State / Snapshot Storage\n(Azure Blob Storage / dedicated BYO-AKS snapshot storage)"]
+    foundryproj["Foundry project endpoint\n(Path 2 direct, bypasses APIM)"]
+    apimApi["APIM API\n(Path 1: /foundry or /foundry-aks)"]
     llm["LLM in Foundry project"]
 
-    user -->|"HTTPS (no auth in workshop)"| agent
-    agent <-->|"read/write state"| state
-    %% Path 1
-    agent -->|"Path 1: agent-generated Entra ID token"| apimApi
-    apimApi -->|"APIM UAMI"| llm
-    %% Path 2
-    agent -->|"Path 2: Foundry-assigned id (Foundry User)"| foundryproj
-    foundryproj -->|"ProjectManagedIdentity"| apimGw
-    apimGw --> llm
+    user -->|"HTTPS (no auth in workshop)"| runtime
+    runtime <-->|"read/write state & snapshots"| state
+    %% Path 1: via APIM AI gateway
+    runtime -->|"Path 1 (gateway): agent-generated Entra ID token"| apimApi
+    apimApi -->|"validate-jwt + APIM managed identity"| llm
+    %% Path 2: direct to Foundry project, without APIM
+    runtime -->|"Path 2 (direct): Foundry-assigned identity"| foundryproj
+    foundryproj -->|"direct model call (no APIM AI gateway)"| llm
 ```
 
 **Workflow:**
-1. User sends a request to the hosted agent (user → agent auth is out of scope in this workshop).
-2. The hosted agent loads its instance state from Azure Blob.
+1. User sends a request to the Foundry hosted agent (user → agent auth is out of scope in this workshop); the agent runs on either **Foundry-managed infrastructure** or a **BYO-AKS sandbox node pool**.
+2. The hosted agent loads its instance state from storage (in BYO-AKS mode, dedicated session snapshot storage is accessed over Private Link).
 3. The agent reaches the model through either path:
-   - **Path 1:** the agent generates an Entra ID token and calls the **APIM API**; APIM then calls the LLM in the Foundry project using its **UAMI**.
-   - **Path 2:** the agent calls its **Foundry project** with the Foundry-assigned identity (**Foundry User**); the project routes inference through the registered **APIM AI gateway** to the LLM.
-4. The agent persists updated state to Azure Blob after each turn; the response streams back to the user.
-5. If idle > 15 min, the Host Agent evicts the instance; the latest state is already durable in Blob.
+   - **Path 1 (`gateway`):** the agent generates an Entra ID token and calls the **APIM API** (`/foundry` for Option 1, `/foundry-aks` for Option 2 BYO-AKS); after `validate-jwt`, APIM calls the LLM in the Foundry project using its **managed identity**.
+   - **Path 2 (`direct`):** the agent uses its Foundry-assigned identity to **call the Foundry project endpoint directly** and invoke the LLM in the project, **without passing through the APIM AI gateway**.
+4. The agent persists updated state to storage after each turn; the response streams back to the user.
+5. If idle > 15 min, the hosted runtime evicts/reclaims the instance; the latest state is already persisted and restored on the next request.
 
 ---
 

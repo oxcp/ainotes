@@ -204,15 +204,15 @@ Fix suggestion:
 | 模块 | 主题 | 时长 | 目的 |
 |---|---|---|---|
 | [module-00](./module-00/README_CN.md) | 方案设计 | 10 分钟 | 了解目标场景、智能体状态模式和三种托管解决方案。 |
-| [module-01](./module-01/README_CN.md) | 核心基础设施设置 | 30 分钟 | 部署所有托管解决方案共用的 Azure 基础设施。 |
-| [module-02](./module-02/README_CN.md) | 解决方案 A：Foundry Hosted Agent | 40 分钟（含 2 种方案） | 部署 Foundry 托管智能体，提供两种运行方案：[Foundry 托管基础设施](./module-02/README_CN.md#foundry-hosted-agent) 或 [用户管理的 AKS（BYO-AKS）](./module-02/foundry-on-aks/README_CN.md)，支持原生状态、身份验证、治理与 APIM AI Gateway 集成。 |
+| [module-01](./module-01/README_CN.md) | 核心基础设施设置 | 20 分钟 | 部署所有托管解决方案共用的 Azure 基础设施。 |
+| [module-02](./module-02/README_CN.md) | 解决方案 A：Foundry Hosted Agent | 50 分钟（方案 1：20 分钟，方案 2：30 分钟） | 部署 Foundry 托管智能体，提供两种运行方案：[Foundry 托管基础设施](./module-02/README_CN.md#foundry-hosted-agent) 或 [用户管理的 AKS（BYO-AKS）](./module-02/foundry-on-aks/README_CN.md)，支持原生状态、身份验证、治理与 APIM AI Gateway 集成。 |
 | [module-03](./module-03/README_CN.md) | 解决方案 B：AKS + agent-sandbox | 30 分钟 | 在 AKS 上部署可定制的智能体运行时，具备沙盒隔离、持久状态和工作负载标识。 |
 | [module-04](./module-04/README_CN.md) | 解决方案 C：ACA Sandboxes | 30 分钟 | 在 ACA Sandboxes 中部署具有微型 VM 隔离及挂起/恢复功能的智能体。<!-- ，并探索作为可选路径的 Dynamic Sessions。 --> |
 | [module-05](./module-05/README_CN.md) | 总结与资源释放 | 5 分钟 | 比较解决方案，梳理选型指南、成本优化和生产环境强化建议，并在不继续 Module-06 或已完成该模块后释放研讨会资源。 |
 | [module-06](./module-06/readme_CN.md) | 扩展练习：多智能体业务场景 | 60 分钟 | 模拟业务场景，部署 5个 智能体，通过多智能体间的编排和协作，处理上传的业务数据，并据此做智能分析和计划。 |
 
 > [!NOTE]
-> - **核心研讨会（模块 00–05）**：145 分钟，包含 **动手练习（模块 01–04）**：130 分钟（其中模块 02 包含 2 种部署方案，预计 40 分钟）。
+> - **核心研讨会（模块 00–05）**：145 分钟，包含 **动手练习（模块 01–04）**：130 分钟（其中模块 02 合计 50 分钟：方案 1 为 20 分钟，方案 2 为 30 分钟）。
 > - **Module 06 多智能体业务场景**：建议额外安排 60 分钟。
 > - **包含 Module 06 的总时长**：205 分钟（3 小时 25 分钟）。
 

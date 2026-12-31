@@ -1,4 +1,4 @@
-# Module 2 - Option 2: Foundry Hosted Agent on AKS
+# Module 2 - Option 2: Foundry Hosted Agent on AKS (30 min)
 
 > 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
@@ -185,7 +185,7 @@ APPLY=true bash ./setup.sh
 </details>
 
 > [!tip]
-> A full successful run of `setup.sh` takes approximately **20 minutes** and performs the following provisioning steps:
+> A full successful run of `setup.sh` takes approximately **25 minutes** and performs the following provisioning steps:
 > - Reuses the VNet and BYO-AKS node subnet created in module-01, creates the AKS cluster, and assigns **Azure Kubernetes Service RBAC Cluster Admin** on AKS to the current deployer
 > - Deploys a dedicated Foundry account, project, and model deployment for this module, and installs the Foundry Agent runtime components on BYO-AKS
 > - Configures the required managed identities (Hosting Identity and Workload Identity) and assigns the required RBAC roles
@@ -385,6 +385,17 @@ azd deploy --no-prompt
 > - RBAC propagation can take several minutes; if deployment or subsequent invocation fails with an authorization error, wait briefly and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt`.
 > - When iterating on the agent code in `../agent-src`, you only need to re-copy `./agent-src` and rerun the deploy command without re-running `setup.sh`.
 
+<details>
+<summary><span style="color: #cf222e; font-weight: 600;">🔴 Common deployment errors and troubleshooting (403 / 404 / 409)</span></summary>
+
+| Error case | Typical symptom | Likely cause | Resolution |
+| --- | --- | --- | --- |
+| **RBAC propagation delay** | `403 Forbidden` or authorization failure during deployment or first invocation | Newly created managed identities and ACR / Foundry RBAC role assignments typically take 1–3 minutes to propagate in Azure | Wait a few minutes and rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt` |
+| **Subdomain not ready or stale `.azure/` binding** | `RESPONSE 404: ResourceNotFound — Subdomain does not map to a resource.` | 1) `foundry-aks-<SN>` was just created or recreated after purge and Azure front-end custom subdomain routing has not propagated yet;<br>2) Local `.azure/` still points to a previously deleted `<SN>` account | Run `az cognitiveservices account list -g rg-agenthost-workshop -o table` to verify the account:<br>- If it exists and is `Succeeded`, wait 1–2 minutes and retry `azd deploy --no-prompt`;<br>- If `<SN>` changed or the account does not exist, run `rm -rf ./.azure`, rerun `bash ./setup.sh --apply`, and then deploy again |
+| **Project workspace identity conflict** | Repeated retries fail with `RESPONSE 409: conflict — The project workspace identity changed during version creation. Read the current agent and retry.` | After an earlier failed deployment or same-name Foundry project recreation, an unhealthy `foundry-agent-on-aks` entry bound to a stale workspace identity remains in the project and blocks subsequent version creation | Open **`agent-project -> Build -> Agents`** in the Foundry Portal, **delete the unhealthy `foundry-agent-on-aks` agent**, and then rerun `AZD_ALPHA_ENABLE_FOUNDRY_ACR_REUSE=true azd deploy --no-prompt` |
+
+</details>
+
 ## Validate the agent
 
 After deployment, check the hosted agent's runtime status:
@@ -471,7 +482,45 @@ Once `azd ai agent doctor` reports no blocking failures, run a multi-turn invoca
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
 azd ai agent invoke "What test word did I ask you to remember?"
 ```
-The second reply should include **`ORCHID`**, confirming that the agent is running and the session preserved conversation context.
+Sample output:
+```text
+Agent:        foundry-agent-on-aks (remote)
+Message:      "Remember the test word ORCHID. Reply with a brief acknowledgment."
+Session:      (new -- server will assign)
+Conversation: conv_03f952ce02c10c7200BqRaJ1EgMTjcFA3mOKsCzrvRZjGz1QdD
+
+Session:      49ace25b78affadeda3c8e7afe4e43555e2971d4df8fc40be5f7c7aa6bbfb41 (assigned by server)
+Trace ID:     7b43ec3febffcbd0d3bd124d2073519b
+Response:     caresp_03f952ce02c10c7200VdnHlvcQh5EanYu50l29qyPgwYdrnjgG
+[foundry-agent-on-aks] Got it — ORCHID.
+
+Client elapsed: 12.503s
+Platform latency (cold): response headers 10104 ms
+  preprocess 134 ms | infra 8566 ms | readiness 20 ms | container 1384 ms
+
+Next:
+......
+
+Agent:        foundry-agent-on-aks (remote)
+Message:      "What test word did I ask you to remember?"
+Session:      49ace25b78affadeda3c8e7afe4e43555e2971d4df8fc40be5f7c7aa6bbfb41
+Conversation: conv_03f952ce02c10c7200BqRaJ1EgMTjcFA3mOKsCzrvRZjGz1QdD
+
+Trace ID:     8ce51fa735618eb5f893c096f5b157f2
+Response:     caresp_03f952ce02c10c7200rD3E5bcpHwAfLAyNWWdwy3UNubLf7xFp
+[foundry-agent-on-aks] ORCHID
+
+Client elapsed: 2.116s
+Platform latency (warm): response headers 327 ms
+  preprocess 115 ms | container 212 ms
+
+Next:
+......
+
+```
+> [!tip]
+> - The second reply should include **`ORCHID`**, confirming that the agent is running and the session preserved conversation context.
+> - Occasional response errors can occur due to first-time session cold-start timeouts or transient token/APIM delays right after deployment. **Simply retrying** usually resolves it.
 
 ```bash
 # Inspect system and console logs using the session ID returned above

@@ -205,15 +205,15 @@ This downloads the content required for the `agenthost` workshop.
 | Module | Topic | Duration | Purpose |
 |---|---|---|---|
 | [module-00](./module-00/README.md) | Solution Design | 10 min | Understand the target scenarios, agent state pattern, and the three hosting solutions. |
-| [module-01](./module-01/README.md) | Core Infrastructure Setup | 30 min | Deploy the shared Azure infrastructure used by all hosting solutions. |
-| [module-02](./module-02/README.md) | Solution A: Foundry Hosted Agent | 40 min (2 options) | Deploy a Foundry hosted agent with two hosting options: [Foundry-managed](./module-02/README.md#foundry-hosted-agent) or [on customer-managed AKS](./module-02/foundry-on-aks/README.md), with native state, authentication, governance, and APIM AI Gateway integration. |
+| [module-01](./module-01/README.md) | Core Infrastructure Setup | 20 min | Deploy the shared Azure infrastructure used by all hosting solutions. |
+| [module-02](./module-02/README.md) | Solution A: Foundry Hosted Agent | 50 min (Option 1: 20 min, Option 2: 30 min) | Deploy a Foundry hosted agent with two hosting options: [Foundry-managed](./module-02/README.md#foundry-hosted-agent) or [on customer-managed AKS](./module-02/foundry-on-aks/README.md), with native state, authentication, governance, and APIM AI Gateway integration. |
 | [module-03](./module-03/README.md) | Solution B: AKS + agent-sandbox | 30 min | Deploy a customizable agent runtime on AKS with sandbox isolation, persistent state, and workload identity. |
 | [module-04](./module-04/README.md) | Solution C: ACA Sandboxes | 30 min | Deploy an agent in ACA Sandboxes with micro-VM isolation and suspend/resume.<!-- , and explore Dynamic Sessions as an optional track. --> |
 | [module-05](./module-05/README.md) | Summary and Resource Cleanup | 5 min | Compare the solutions, review selection guidance, cost optimization, and production-hardening recommendations, and release workshop resources when not continuing with Module-06 or after completing it. |
 | [module-06](./module-06/readme.md) | Extended practice: Multi-Agent Business Scenarios | 60 min | Simulate a business scenario: deploy five agents that orchestrate and collaborate to process uploaded business data, then use it for intelligent analysis and planning. |
 
 > [!NOTE]
-> - **Core workshop (Modules 00–05)**: 145 minutes, including **hands-on exercises (Modules 01–04)**: 130 minutes (Module 02 covers 2 deployment options and takes 40 minutes).
+> - **Core workshop (Modules 00–05)**: 145 minutes, including **hands-on exercises (Modules 01–04)**: 130 minutes (Module 02 totals 50 minutes: Option 1 takes 20 minutes, Option 2 takes 30 minutes).
 > - **Module 06: Multi-Agent Business Scenarios**: allow an additional 60 minutes.
 > - **Total including Module 06**: 205 minutes (3 hours 25 minutes).
 

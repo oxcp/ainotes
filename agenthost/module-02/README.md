@@ -1,4 +1,4 @@
-# Module 2 — Solution A: Foundry Hosted Agent (40 min)
+# Module 2 — Solution A: Foundry Hosted Agent (50 min)
 
 > 🌐 语言 / Language: **English** | [中文](README_CN.md)
 
@@ -6,7 +6,7 @@
 
 ## Overview
 
-This module (Solution A) offers **two deployment options** for running Microsoft Foundry Hosted Agents (allocated **40 minutes** to cover both options):
+This module (Solution A) offers **two deployment options** for running Microsoft Foundry Hosted Agents (allocated **50 minutes** in total: Option 1 takes **20 minutes**, Option 2 takes **30 minutes**):
 
 | Option | Runtime Infrastructure | Management & Governance | Guide |
 | --- | --- | --- | --- |

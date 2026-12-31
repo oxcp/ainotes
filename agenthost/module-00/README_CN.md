@@ -148,11 +148,11 @@
 > [6.0 两条访问路径](#60-两条访问路径共享模型)）：
 >
 > - **路径 1**（`Agent → APIM API → LLM`）：智能体向 APIM API 提供
->   **由智能体生成的 Entra ID 令牌**，APIM 使用其 **UAMI**
+>   **由智能体生成的 Entra ID 令牌**，APIM 使用其 **托管标识**
 >   调用 Foundry LLM。
-> - **路径 2**（`Agent → Foundry project → APIM AI gateway → LLM`，仅解决方案 A）：
->   托管智能体使用 **Foundry 分配的标识**（Foundry User）调用其项目，
->   该项目通过 APIM AI 网关路由推理。
+> - **路径 2**（`Agent → Foundry project → LLM`，仅解决方案 A）：
+>   托管智能体使用 **Foundry 分配的标识**直连其 Foundry 项目终结点并调用
+>   项目中的 LLM，**不再经过 APIM AI 网关**。
 
 ```
 路径 1（所有解决方案）                       路径 2（仅解决方案 A 托管智能体）
@@ -161,15 +161,13 @@
    │（研讨会中无身份验证）                     │（研讨会中无身份验证）
    ▼                                           ▼
 智能体实例                                  Foundry 托管智能体
-   │ 智能体生成的 Entra ID 令牌                 │ Foundry 分配的标识（Foundry User）
+   │ 智能体生成的 Entra ID 令牌                 │ Foundry 分配的标识
    ▼                                           ▼
-APIM API                                Foundry 项目
-   │ validate-jwt                              │ ProjectManagedIdentity
-   │ 然后 APIM UAMI → Foundry                  ▼
-   ▼                                       APIM AI 网关
-Foundry 项目中的 LLM                           │ APIM UAMI → Foundry
-                                               ▼
-                                           Foundry 项目中的 LLM
+APIM API                                Foundry 项目（直连，不经 APIM）
+   │ validate-jwt                              │ 项目内直连模型部署
+   │ 然后 APIM 托管标识 → Foundry               ▼
+   ▼                                       Foundry 项目中的 LLM
+Foundry 项目中的 LLM
 ```
 
 - **ToB**：具有 RBAC 角色的 Entra ID 应用注册；每个智能体一个托管标识。智能体的 UAMI / Workload Identity 用于获取 APIM API（路径 1）的令牌。
@@ -197,61 +195,62 @@ Foundry 项目中的 LLM                           │ APIM UAMI → Foundry
 - **路径 1 — `Agent → APIM API → LLM in Foundry project`**
   - `Agent → APIM API`：智能体**动态生成 Entra ID 令牌**
     并将其提供给 APIM API (`validate-jwt`)。
-  - `APIM API → LLM in Foundry project`：APIM 使用其
-    **用户分配的托管标识 (UAMI)** 向 Foundry 进行身份验证。
-- **路径 2 — `Agent → Foundry project → APIM AI gateway → LLM in Foundry project`**
-  - `Agent → Foundry project`：托管智能体使用 **Foundry 分配给托管智能体的标识**
-    （已授予 **Foundry User** 角色）调用其自己的 Foundry 项目。
-  - `Foundry project → APIM AI gateway → LLM`：项目的推理流量由已注册的
-    **APIM AI 网关**连接（`ProjectManagedIdentity`，受众
-    `https://ai.azure.com`）治理。
+  - `APIM API → LLM in Foundry project`：APIM 使用其**托管标识**向 Foundry 进行身份验证。
+- **路径 2 — `Agent → Foundry project → LLM in Foundry project`（直连，不经过 APIM AI 网关）**
+  - `Agent → Foundry project → LLM`：托管智能体使用 **Foundry 分配给托管智能体的标识**
+    直接调用其 Foundry 项目终结点及项目内的模型部署，**不再经过 APIM AI 网关**。
 
 | 解决方案 | 路径 1 | 路径 2 |
 |---|:---:|:---:|
-| A — Foundry Hosted Agent | ✅ | ✅ |
+| A — Foundry Hosted Agent（Foundry 自托管 / BYO-AKS） | ✅ | ✅ |
 | B — AKS + agent-sandbox | ✅ | — |
 | C — ACA Sandbox | ✅ | — |
 
 > [!note]
 > 路径 2 **仅适用于解决方案 A 中的 Foundry 托管智能体**，因为只有托管智能体
-> 在 Foundry 项目内部运行并获得 Foundry 分配的标识。解决方案 B 和 C
+> 由 Foundry 项目托管并获得 Foundry 分配的标识（其中 BYO-AKS 方案在本研讨会中默认固定使用路径 1）。解决方案 B 和 C
 > 在 Foundry 外部运行智能体，因此始终通过路径 1 访问模型。
 
 ---
 
 ### 解决方案 A — Azure AI Foundry Host Agent（ToB 托管）
 
-解决方案 A **同时使用路径 1 和路径 2**。
+解决方案 A 由 Microsoft Foundry 统一执行智能体的版本、终结点、身份与生命周期管理，提供**两种底层运行形态**：
+- **方案 1 — Foundry 自托管基础设施**：智能体运行在 Microsoft Foundry 托管的计算环境中，开箱即用。
+- **方案 2 — BYO-AKS（用户管理的 AKS）**：智能体运行在用户自管理的 AKS 集群中的 Azure Linux `KataVmIsolation` 微型 VM 沙盒节点池上（配专用 Private Link 会话快照存储），同时仍由 Foundry 执行 Agent 管理。
+
+模型访问支持**路径 1（经 APIM API）**和**路径 2（直连 Foundry 项目，不经过 APIM AI 网关）**；本研讨会中 BYO-AKS 方案默认固定使用路径 1（经共享 APIM 的 `/foundry-aks` 路由）。
 
 ```mermaid
 flowchart TD
     user["👤 企业用户"]
-    agent["Azure AI Foundry\n托管智能体"]
-    state["Azure Blob Storage\n（每智能体 JSON 状态）"]
-    foundryproj["Foundry 项目"]
-    apimApi["APIM API\n（路径 1 入口）"]
-    apimGw["APIM AI 网关\n（路径 2 入口）"]
+    subgraph runtime["Microsoft Foundry 托管智能体（由 Foundry 统一管理）"]
+        hosted["方案 1：Foundry 自托管基础设施"]
+        byoaks["方案 2：BYO-AKS（用户管理的 AKS）\nAzure Linux KataVmIsolation 沙盒节点池"]
+    end
+    state["状态 / 快照存储\n（Azure Blob Storage / BYO-AKS 专用快照存储）"]
+    foundryproj["Foundry 项目终结点\n（路径 2 直连，不经 APIM）"]
+    apimApi["APIM API\n（路径 1：/foundry 或 /foundry-aks）"]
     llm["Foundry 项目中的 LLM"]
 
-    user -->|"HTTPS（研讨会中无身份验证）"| agent
-    agent <-->|"读取/写入状态"| state
-    %% 路径 1
-    agent -->|"路径 1：智能体生成的 Entra ID 令牌"| apimApi
-    apimApi -->|"APIM UAMI"| llm
-    %% 路径 2
-    agent -->|"路径 2：Foundry 分配的标识（Foundry User）"| foundryproj
-    foundryproj -->|"ProjectManagedIdentity"| apimGw
-    apimGw --> llm
+    user -->|"HTTPS（研讨会中无身份验证）"| runtime
+    runtime <-->|"读取/写入状态与快照"| state
+    %% 路径 1：经过 APIM AI 网关
+    runtime -->|"路径 1（gateway）：智能体生成的 Entra ID 令牌"| apimApi
+    apimApi -->|"validate-jwt + APIM 托管标识"| llm
+    %% 路径 2：直连 Foundry 项目，不经过 APIM
+    runtime -->|"路径 2（direct）：Foundry 分配的标识"| foundryproj
+    foundryproj -->|"直连模型（不经 APIM AI 网关）"| llm
 ```
 
 **工作流：**
-1. 用户向托管智能体发送请求（本研讨会不涵盖用户 → 智能体身份验证）。
-2. 托管智能体从 Azure Blob 加载其实例状态。
+1. 用户向 Foundry 托管智能体发送请求（本研讨会不涵盖用户 → 智能体身份验证）；智能体可运行于 **Foundry 自托管基础设施**或 **BYO-AKS 沙盒节点池**中。
+2. 托管智能体从存储加载其实例状态（BYO-AKS 模式下通过 Private Link 访问专用会话快照存储）。
 3. 智能体通过任一路径访问模型：
-   - **路径 1：** 智能体生成 Entra ID 令牌并调用 **APIM API**；随后 APIM 使用其 **UAMI** 调用 Foundry 项目中的 LLM。
-   - **路径 2：** 智能体使用 Foundry 分配的标识（**Foundry User**）调用其 **Foundry 项目**；该项目通过已注册的 **APIM AI 网关**将推理路由到 LLM。
-4. 每轮结束后，智能体将更新后的状态持久保存到 Azure Blob；响应流式返回给用户。
-5. 若空闲 > 15 分钟，Host Agent 将逐出实例；最新状态已持久保存在 Blob 中。
+   - **路径 1（`gateway`）：** 智能体生成 Entra ID 令牌并调用 **APIM API**（方案 1 走 `/foundry`，方案 2 BYO-AKS 走 `/foundry-aks`）；APIM 执行 `validate-jwt` 校验后，使用其**托管标识**调用 Foundry 项目中的 LLM。
+   - **路径 2（`direct`）：** 智能体使用 Foundry 分配的标识**直接调用 Foundry 项目终结点**并访问项目中的 LLM，**不再经过 APIM AI 网关**。
+4. 每轮结束后，智能体将更新后的状态持久保存到存储；响应流式返回给用户。
+5. 若空闲 > 15 分钟，托管运行时将逐出/回收实例；最新状态已持久保存，下次请求时可恢复。
 
 ---
 
