@@ -370,7 +370,7 @@ status:
 azd env get-values
 
 # 2. 将共享源码 ../agent-src 复制到当前目录
-# azure.ai.agents 不允许服务路径包含 '..'，因此 azure.yaml 指向本地 ./agent-src（已在 .gitignore 中忽略）
+# azure.ai.agents 不允许服务路径包含 '..'，因此 azure.yaml 指向本地 ./agent-src，在部署 Agent 时，把共享源码从 ../agent-src 拷贝到 ./agent-src
 rm -rf ./agent-src
 cp -r ../agent-src ./agent-src
 rm -rf ./agent-src/__pycache__
@@ -589,7 +589,7 @@ bash ./cleanup.sh --execute
 ```
 
 > [!note]
-> 实测完整执行 `cleanup.sh --execute` 通常需要约 **20–30 分钟**。耗时主要集中在两处 Azure 控制面异步操作：一是按顺序删除嵌套的 Foundry 项目、等待后台 `capabilityHosts` 与托管账户状态收敛后再删除并 purge `foundry-aks-<SN>`（此阶段必须先于删除 AKS 完成，以确保 Foundry 能安全卸载托管组件）；二是删除 AKS 集群 `aks-foundry-aks-<SN>` 及其自动托管的节点资源组（包含 Kata 沙盒节点池和网络资源）。脚本会在结束时输出起止时间与总用时。
+> 实测完整执行 `cleanup.sh --execute` 通常需要约 **15–20 分钟**。耗时主要集中在两处 Azure 控制面异步操作：一是按顺序删除嵌套的 Foundry 项目、等待后台 `capabilityHosts` 与托管账户状态收敛后再删除并 purge `foundry-aks-<SN>`（此阶段必须先于删除 AKS 完成，以确保 Foundry 能安全卸载托管组件）；二是删除 AKS 集群 `aks-foundry-aks-<SN>` 及其自动托管的节点资源组（包含 Kata 沙盒节点池和网络资源）。脚本会在结束时输出起止时间与总用时。
 
 ## 本模块中的文件
 

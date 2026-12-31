@@ -250,6 +250,18 @@ az deployment group create \
         "kubeletPrincipalId=$kubelet_principal_id" \
     --output none
 
+extract_arm_error_code() {
+    local text="${1:-}"
+    if [[ "$text" =~ Code:[[:space:]]*([^[:space:]]+) ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    elif [[ "$text" =~ \"code\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    fi
+}
+
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+
 account_name="foundry-aks-${deployment_sn}"
 project_name="agent-project"
 account_id="/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.CognitiveServices/accounts/$account_name"
@@ -269,20 +281,43 @@ if jq -e --arg name "$account_name" 'any(.[]; (.name | ascii_downcase) == ($name
     ' <<< "$account" >/dev/null \
         || fail "Existing Foundry account $account_name is not Succeeded or has different immutable hosting settings. Inspect it; this script will not delete or repurpose it."
 else
-    az deployment group create \
-        --resource-group "$RESOURCE_GROUP" \
-        --name foundry-aks-account \
-        --template-file "$SCRIPT_DIR/foundry.bicep" \
-        --parameters "location=$LOCATION" "accountName=$account_name" \
-            "aksId=$aks_id" "hostingIdentityId=$hosting_identity_id" \
-            "workloadIdentityId=$workload_identity_id" "storageAccountId=$storage_account_id" \
-        --output none
+    account_created=false
+    last_err=""
+    for attempt in 1 2 3; do
+        if last_err="$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name foundry-aks-account \
+            --template-file "$SCRIPT_DIR/foundry.bicep" \
+            --parameters "location=$LOCATION" "accountName=$account_name" \
+                "aksId=$aks_id" "hostingIdentityId=$hosting_identity_id" \
+                "workloadIdentityId=$workload_identity_id" "storageAccountId=$storage_account_id" \
+            --output none 2>&1)"; then
+            account_created=true
+            break
+        fi
+        if (( attempt < 3 )); then
+            err_code="$(extract_arm_error_code "$last_err")"
+            if [[ -n "$err_code" ]]; then
+                echo "Waiting on Foundry account deployment (${err_code}; attempt ${attempt}/3, retrying in 20s)..."
+            else
+                echo "Foundry account deployment failed (attempt ${attempt}/3); retrying in 20s..."
+            fi
+            sleep 20
+        fi
+    done
+    if [[ "$account_created" != "true" ]]; then
+        if [[ -n "$last_err" ]]; then
+            echo "$last_err" >&2
+        fi
+        fail "Deployment 'foundry-aks-account' failed after 3 attempts."
+    fi
     echo "Waiting 15s for newly created Foundry account '$account_name' to settle..."
     sleep 15
 fi
 
 # Retry foundry-aks-project to absorb transient preview RP 500s right after account creation/recreation.
 foundry_deployment=""
+last_err=""
 project_url="https://management.azure.com${account_id}/projects/${project_name}?api-version=2026-03-01"
 for attempt in 1 2 3; do
     if (( attempt > 1 )); then
@@ -302,17 +337,28 @@ for attempt in 1 2 3; do
         --template-file "$SCRIPT_DIR/foundry-project.bicep" \
         --parameters "location=$LOCATION" "accountName=$account_name" "projectName=$project_name" \
             "acrName=${acr_id##*/}" "acrEndpoint=$acr_endpoint" \
-        --output json)"; then
+        --output json 2>"$err_file")"; then
         break
     fi
 
     foundry_deployment=""
+    last_err="$(cat "$err_file" 2>/dev/null || true)"
     if (( attempt < 3 )); then
-        echo "foundry-aks-project deployment failed (attempt ${attempt}/3); waiting 20s before retry..." >&2
+        err_code="$(extract_arm_error_code "$last_err")"
+        if [[ -n "$err_code" ]]; then
+            echo "Waiting on Foundry project state (${err_code}; attempt ${attempt}/3, retrying in 20s)..."
+        else
+            echo "foundry-aks-project deployment failed (attempt ${attempt}/3); waiting 20s before retry..."
+        fi
         sleep 20
     fi
 done
-[[ -n "$foundry_deployment" ]] || fail "Deployment 'foundry-aks-project' failed after 3 attempts."
+if [[ -z "$foundry_deployment" ]]; then
+    if [[ -n "$last_err" ]]; then
+        echo "$last_err" >&2
+    fi
+    fail "Deployment 'foundry-aks-project' failed after 3 attempts."
+fi
 
 project_id="$(jq -er '.properties.outputs.projectId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
 project_principal_id="$(jq -er '.properties.outputs.projectPrincipalId.value | strings | select(length > 0)' <<< "$foundry_deployment")"
@@ -326,13 +372,37 @@ if ! jq -e 'any(.[]; (.roleDefinitionId | ascii_downcase | endswith("/7f951dda-4
 fi
 
 # Create a separate API and backend without altering module-01's existing API.
-gateway_deployment="$(az deployment group create \
-    --resource-group "$RESOURCE_GROUP" \
-    --name foundry-aks-gateway \
-    --template-file "$SCRIPT_DIR/apim-gateway.bicep" \
-    --parameters "apimName=apim-agenthost-$deployment_sn" \
-        "accountName=$account_name" "projectName=$project_name" \
-    --output json)"
+gateway_deployment=""
+last_err=""
+for attempt in 1 2 3; do
+    if gateway_deployment="$(az deployment group create \
+        --resource-group "$RESOURCE_GROUP" \
+        --name foundry-aks-gateway \
+        --template-file "$SCRIPT_DIR/apim-gateway.bicep" \
+        --parameters "apimName=apim-agenthost-$deployment_sn" \
+            "accountName=$account_name" "projectName=$project_name" \
+        --output json 2>"$err_file")"; then
+        break
+    fi
+
+    gateway_deployment=""
+    last_err="$(cat "$err_file" 2>/dev/null || true)"
+    if (( attempt < 3 )); then
+        err_code="$(extract_arm_error_code "$last_err")"
+        if [[ -n "$err_code" ]]; then
+            echo "Waiting on APIM gateway deployment (${err_code}; attempt ${attempt}/3, retrying in 15s)..."
+        else
+            echo "foundry-aks-gateway deployment failed (attempt ${attempt}/3); waiting 15s before retry..."
+        fi
+        sleep 15
+    fi
+done
+if [[ -z "$gateway_deployment" ]]; then
+    if [[ -n "$last_err" ]]; then
+        echo "$last_err" >&2
+    fi
+    fail "Deployment 'foundry-aks-gateway' failed after 3 attempts."
+fi
 gateway_url="$(jq -er '.properties.outputs.gatewayUrl.value | strings | select(length > 0)' <<< "$gateway_deployment")"
 
 # azd and az must be signed in as the same principal, or provide its object ID.

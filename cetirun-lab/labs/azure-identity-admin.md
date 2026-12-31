@@ -79,7 +79,7 @@ az aks show \
 
 ## 2. 验证 Blueprint、联合凭据和生命周期权限
 
-1. Entra 管理员在 **Microsoft Entra admin center → Entra ID → Agents → Agent blueprints** 找到部署的 Blueprint，核对 client ID、sponsor、owner 和对应的 Blueprint principal。若没有 Blueprint，按[官方创建步骤](https://azure.github.io/cetirun/docs/operations/entra-agent-identity/#create-and-govern-the-blueprint)创建并记录 application object ID 和 client ID；向导创建的 principal 也要核对。不要仅凭同名对象推断它就是当前部署使用的对象。
+1. Entra 管理员在 **Microsoft Entra admin center (https://entra.microsoft.com/) → Entra ID → Agents → Agent blueprints** 找到部署的 Blueprint，核对 client ID、sponsor、owner 和对应的 Blueprint principal。若没有 Blueprint，按[官方创建步骤](https://azure.github.io/cetirun/docs/operations/entra-agent-identity/#create-and-govern-the-blueprint)创建并记录 application object ID 和 client ID；向导创建的 principal 也要核对。不要仅凭同名对象推断它就是当前部署使用的对象。
 2. 读取以下三个对象上的联合凭据（只读）：
 
    ```bash

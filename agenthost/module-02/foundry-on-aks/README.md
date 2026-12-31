@@ -370,7 +370,7 @@ From this directory in Linux or WSL, run:
 azd env get-values
 
 # 2. Stage the shared ../agent-src directory locally
-# azure.ai.agents rejects service paths containing '..', so azure.yaml references ./agent-src (git-ignored)
+# azure.ai.agents rejects service paths containing '..', so azure.yaml references local ./agent-src; copy the shared source from ../agent-src to ./agent-src before deploying the agent
 rm -rf ./agent-src
 cp -r ../agent-src ./agent-src
 rm -rf ./agent-src/__pycache__
@@ -590,7 +590,7 @@ bash ./cleanup.sh --execute
 ```
 
 > [!note]
-> A full `cleanup.sh --execute` run typically takes **20–30 minutes**. Most of this time is spent in two asynchronous Azure control-plane stages: first, deleting nested Foundry projects, waiting for backend `capabilityHosts` and the parent Foundry account to settle into a terminal state, and then deleting and purging `foundry-aks-<SN>` (which must finish before AKS deletion so Foundry can cleanly tear down hosted components); second, deleting the AKS cluster `aks-foundry-aks-<SN>` and its managed node resource group (including the Kata sandbox node pool and networking resources). The script prints start/finish timestamps and total elapsed time when done.
+> A full `cleanup.sh --execute` run typically takes **15–20 minutes**. Most of this time is spent in two asynchronous Azure control-plane stages: first, deleting nested Foundry projects, waiting for backend `capabilityHosts` and the parent Foundry account to settle into a terminal state, and then deleting and purging `foundry-aks-<SN>` (which must finish before AKS deletion so Foundry can cleanly tear down hosted components); second, deleting the AKS cluster `aks-foundry-aks-<SN>` and its managed node resource group (including the Kata sandbox node pool and networking resources). The script prints start/finish timestamps and total elapsed time when done.
 
 ## Files in This Module
 
