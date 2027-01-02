@@ -119,9 +119,9 @@ copilot
 | **1** | 只读预检目标区域：Kubernetes 1.37+、托管 Istio revision、ADX SKU、vCPU 配额、VM 区域/可用区限制、UPN 别名规则 | `AVAILABILITY_ZONES="auto"` 时若检测到可用区限制，自动切换为非可用区 `[]` |
 | **2** | 生成 `cluster.bicepparam` 并离线编译校验；创建资源组；运行 `infra/cluster/deploy.sh`；保存 `stage2-outputs.json`；验证节点与 Kata | 自动在资源组范围授予当前用户 **`Azure Kubernetes Service RBAC Cluster Admin`**；自动启动并关闭 ADX **`enableAutoStop`** |
 | **3** | 配置公网 IP DNS 标签或自定义域名；生成自签名 `cetirun-tls` 或拉取固定 `cert-manager` 归档；创建 `sandbox-home` StorageClass、可选共享 Skills、命名空间与 mTLS/Admission 证书；创建 Key Vault、Portal Entra 应用、允许组、Agent Identity Blueprint 与 Authorization 应用 | 自动授予当前用户 **`Key Vault Crypto Officer`**、通过 ARM 控制面创建 RSA-3072 密钥、授予加密托管身份 **`Key Vault Crypto Service Encryption User`**；若策略禁用 Key Vault 公网访问，自动在 AKS VNet 创建 **Private Endpoint + `privatelink.vaultcore.azure.net` Private DNS Zone**；自动为 Portal/Blueprint/Authorization 配置全部 Workload Identity 联合凭据并尝试执行 `admin-consent` |
-| **4** | 读取 Foundry OpenAI 端点；配置模型凭据；创建 `cetirun-system` 三个 AI Gateway Secret；查询官方 Custom 镜像 digest；生成 `environment.yaml` 并执行离线 `make deploy-plan` | `FOUNDRY_AUTH_MODE="entra-sp"` 时自动创建专用 Entra Service Principal，并在 Foundry 资源上授予 **`Cognitive Services OpenAI User`** 与 **`Azure AI User`**，无需 Foundry API Key |
+| **4** | 读取 Foundry OpenAI 端点；配置模型凭据；创建 `cetirun-system` 三个 AI Gateway Secret；当 `ENABLE_GITHUB_OAUTH="true"` 时创建 `cetirun-credentials/github-oauth` Secret 并写入 `broker.values.providers.github`；查询官方 Custom 镜像 digest；生成 `environment.yaml` 并执行离线 `make deploy-plan` | `FOUNDRY_AUTH_MODE="entra-sp"` 时自动创建专用 Entra Service Principal，并在 Foundry 资源上授予 **`Cognitive Services OpenAI User`** 与 **`Azure AI User`**，无需 Foundry API Key；GitHub OAuth Secret 支持从本地纯值文件自动创建（去除换行）或交互隐藏输入 |
 | **5** | 确认 ADX 为 `Running`、预热 `kubectl` discovery 缓存，运行 `make deploy`；当 `ENABLE_SANDBOX_EXECUTION="true"`（默认）时，首次部署后自动采集集群拓扑生成 `platform.json`（含 `cetirun-connections-mcp` peer）、创建 `cetirun-system/sandbox-platform` ConfigMap、写入 `sandboxSources` / `sandboxRuntimeDefaultsFromController` / Sandbox Agent Connections（`connectionsMCP.nativeEnabled` 与 `cetirun-connections-mcp.nativeSandbox`）并再次执行 `make deploy-plan` 与 `make deploy`（`public-tls` 模式同步运行 `make deploy-verify`） | 自动确保 ADX 处于运行状态，防止 `cetirun-adx-mon-ingestor` 因 DNS `NXDOMAIN` 超时；自动打通 Portal 读取已批准 HOME StorageClass（`sandbox-home`）以及 Sandbox Agent 使用 **Identities → Add identity** 所需的平台源、MCP 与 RBAC；重跑阶段 4 时若已存在 `sandbox-platform` 会自动保留配置 |
-| **6** | 验收 4 个 Helm release、全部 Pod 就绪度、CetiAdmin（Kata + HOME PVC）、Sandbox 平台注册、Operator `CONNECTIONS_MCP_NATIVE_ENABLED` 与 Portal `SANDBOX_STORAGE_PLATFORM_*` 配置/RBAC、公网 HTTPS `302`/`401` 保护、AI Gateway -> Foundry 实时调用、以及全局 `az`/`kubectl` 上下文未被修改 | 纯只读与非破坏性模型连通测试，不输出任何密钥 |
+| **6** | 验收 4 个 Helm release、全部 Pod 就绪度、CetiAdmin（Kata + HOME PVC）、Sandbox 平台注册、Operator `CONNECTIONS_MCP_NATIVE_ENABLED`、Portal `SANDBOX_STORAGE_PLATFORM_*` 配置/RBAC、可选 GitHub OAuth Secret 与 Broker 注入、公网 HTTPS `302`/`401` 保护、AI Gateway -> Foundry 实时调用、以及全局 `az`/`kubectl` 上下文未被修改 | 纯只读与非破坏性模型连通测试，不输出任何密钥 |
 
 ---
 
@@ -140,23 +140,48 @@ copilot
 > - **首次安装需要两次 `make deploy`**：`sandbox-platform` ConfigMap 中的 `platform.json` 必须写入 `cetirun-ai-gateway` Service 的实际 `ClusterIP`，而该 Service 在第一次 `make deploy` 之后才会创建；同时，启用 `sandboxSources` 的 `make deploy` 在部署前会校验 `sandbox-platform` ConfigMap 已存在。因此首次安装需先完成基础部署，再生成 `platform.json` 并执行第二次 `make deploy` 启用 Sandbox 与 Portal 存储选项。后续重跑阶段 4/5 时，脚本检测到 `sandbox-platform` 已存在，只会执行一次 `make deploy`。
 > - **AKS 正常启停或节点/Pod 重启不会导致配置失效**：Kubernetes Service 的 `ClusterIP` 持久化在 etcd 中，只要未删除重建 Service，启停集群后不会变化；且 `platform.json` 对 CoreDNS、AI Gateway 和 Istio Ingress 采用 `podSelector`（标签选择器）而非后端 Pod IP，Pod 滚动重启不受影响。仅当删除重建相关 Service、`sandbox-home` StorageClass、`kata-vm-isolation` RuntimeClass，或切换托管 Istio revision 导致外部 Ingress Deployment UID 变更（或极少数控制面 IP 变更）时，才需要重新生成 `platform.json` 并用 `kubectl replace` 更新 `cetirun-system/sandbox-platform` ConfigMap（无需重装整个平台）。
 
-6. **GitHub Personal OAuth（`ENABLE_GITHUB_OAUTH`）**：默认 `ENABLE_GITHUB_OAUTH="false"`（未注册 GitHub OAuth App 时，点击 **Identities → Add identity → Sign in to GitHub** 会提示 `Sign-in could not be started. Try again.`）。如需启用，按以下步骤准备：
-   1. 在 GitHub 打开 **Settings → Developer settings → OAuth Apps → New OAuth App**，填写：
-      - **Homepage URL**：`https://<domain>`
+6. **GitHub Personal OAuth（`ENABLE_GITHUB_OAUTH`）**：默认 `ENABLE_GITHUB_OAUTH="false"`（未注册 GitHub OAuth App 时，点击 **Identities → Add identity → Sign in to GitHub** 会提示 `Sign-in could not be started. Try again.`）。**创建 Kubernetes Secret、写入 `environment.yaml` 与部署均已集成在 `install.sh` 阶段 4–5 中**；仅「在 GitHub 网页端注册 OAuth App 并获取 Client ID/Secret」需要手工完成：
+   1. **手工前置（必须）**：在 GitHub 打开 **Settings → Developer settings → OAuth Apps → New OAuth App**，填写：
+      - **Homepage URL**：`https://<domain>`（`<domain>` 来源见下方「安装后访问方式」）
       - **Authorization callback URL**：`https://<domain>/api/v1/connections/callback`（注意不要填 Portal 登录用的 `/oauth2/callback`）
-   2. 生成 Client Secret 后，在本地终端将纯值保存到仓库外受保护文件（权限 `700`/`600`，切勿提交到仓库）：
+   2. **保存本地凭据文件（推荐）**：生成 Client Secret 后，在本地终端将纯值保存到仓库外受保护文件（权限 `700`/`600`，切勿提交到仓库）：
       ```bash
       mkdir -p -m 700 ~/.cetirun-v0.2.4/github-oauth
       printf '%s' '<your-client-id>' > ~/.cetirun-v0.2.4/github-oauth/client-id
       printf '%s' '<your-client-secret>' > ~/.cetirun-v0.2.4/github-oauth/client-secret
       chmod 600 ~/.cetirun-v0.2.4/github-oauth/client-id ~/.cetirun-v0.2.4/github-oauth/client-secret
       ```
-   3. 在私有 `config.env` 中设置 `ENABLE_GITHUB_OAUTH="true"`（若未预先创建上述文件且未加 `--yes`，阶段 4 也会在终端提示交互输入并隐藏 `client-secret` 回显）。
-   4. 新装运行完整脚本即可；已有集群补装可运行：
-      ```bash
-      bash setup/install.sh --config ~/.cetirun-v0.2.4/config.env --from-stage 4
-      ```
-      脚本阶段 4 会自动创建 `cetirun-credentials/github-oauth` Secret 并写入 `broker.values.providers.github`，阶段 5 执行 `make deploy` 生效。如需按仓库细粒度授权，请参考 [github-app.md](https://github.com/Azure/cetirun/blob/v0.2.4/site/content/en/docs/guides/github-app.md) 配置 Shared GitHub App。
+   3. **方式一（使用 `install.sh` 自动创建 Secret 并部署，推荐）**：
+      - 在私有 `config.env` 中设置 `ENABLE_GITHUB_OAUTH="true"`（若未预先创建步骤 2 的文件且未加 `--yes`，阶段 4 也会在终端提示交互输入并隐藏 `client-secret` 回显）。
+      - 新装运行完整脚本即可；已有集群补装运行：
+        ```bash
+        bash setup/install.sh --config ~/.cetirun-v0.2.4/config.env --from-stage 4
+        ```
+      - 脚本阶段 4 会自动去换行并创建 `cetirun-credentials/github-oauth` Secret（如已存在则复用）并写入 `broker.values.providers.github`，阶段 5 执行 `make deploy` 生效，阶段 6 自动验收。
+   4. **方式二（已有集群纯手工补装，不重跑脚本）**：
+      - 创建 Secret：
+        ```bash
+        KUBECONFIG=~/.cetirun-v0.2.4/kubeconfig \
+          kubectl -n cetirun-credentials create secret generic github-oauth \
+          --from-file=client-id=~/.cetirun-v0.2.4/github-oauth/client-id \
+          --from-file=client-secret=~/.cetirun-v0.2.4/github-oauth/client-secret
+        ```
+      - 在 `~/.cetirun-v0.2.4/environment.yaml` 的 `broker.values` 下合并（保留已有 `tls` 配置）：
+        ```yaml
+        broker:
+          values:
+            providers:
+              github:
+                credentialsSecretName: github-oauth
+                clientIDKey: client-id
+                clientSecretKey: client-secret
+        ```
+      - 在 `v0.2.4` worktree 中先运行离线 `make deploy-plan`，确认无误后运行 `make deploy`：
+        ```bash
+        make -C ../cetirun-v0.2.4 deploy-plan DEPLOY_CONFIG=~/.cetirun-v0.2.4/environment.yaml
+        make -C ../cetirun-v0.2.4 deploy DEPLOY_CONFIG=~/.cetirun-v0.2.4/environment.yaml
+        ```
+   - 如需按仓库细粒度授权（Contents / PR / Issues），请参考 [github-app.md](https://github.com/Azure/cetirun/blob/v0.2.4/site/content/en/docs/guides/github-app.md) 配置 Shared GitHub App。
 
 ---
 
@@ -195,6 +220,23 @@ copilot
 ---
 
 ## 安装后访问方式
+
+### `<domain>` 是什么以及如何获取？
+
+`<domain>` 是 AKS 外部 Istio Ingress Gateway 的公网访问域名，由 `config.env` 中的 `DNS_MODE` 在阶段 3 确定：
+
+- **`DNS_MODE="azure-public-ip"`（默认）**：脚本在阶段 3 为外部 Istio Ingress 的 Azure 公网 IP 自动绑定 DNS 标签 `PUBLIC_IP_DNS_LABEL`（未填写时默认为 `<CLUSTER_NAME>-cr`），生成形如 **`<PUBLIC_IP_DNS_LABEL>.<AZURE_LOCATION>.cloudapp.azure.com`** 的域名（例如 `akscetirun01-example.westus2.cloudapp.azure.com`），无需自购域名。
+- **`DNS_MODE="custom"`**：直接使用 `config.env` 中填写的 `CUSTOM_DOMAIN`（例如 `portal.example.com`），需自行在 DNS 服务商处将 A 记录指向外部 Istio Ingress 的公网 IP。
+
+阶段 6 验收结束时会直接输出完整的 `Portal URL` 和 `CetiAdmin URL`；你也可以随时通过以下命令查看当前集群的实际 `<domain>`：
+
+```bash
+jq -r '.domain' ~/.cetirun-v0.2.4/stage3-outputs.json
+```
+
+> 若使用 `TLS_MODE="selfsigned"`，首次在浏览器打开时会提示自签名证书不受信任，属测试模式预期行为。
+
+### 访问入口
 
 - **CetiRun Portal**：`https://<domain>/`（使用已加入 `cetirun-<CLUSTER_NAME>-users` 组的 Microsoft Entra 账号 SSO 登录）。
 - **CetiAdmin（Hermes Webapp）**：
